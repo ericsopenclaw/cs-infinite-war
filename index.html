@@ -616,18 +616,81 @@ function generateChunk(fromX) {
         const specialTypes = ['cliff', 'bridge', 'tunnel', 'skyladder', 'crane', 'swing', 'seabattle'];
         const type = specialTypes[Math.floor(mapRand() * specialTypes.length)];
         const endX = generateSpecialTerrain(fromX, type);
-        nextSpecialEventX = endX + 3500 + mapRand() * 3500; // 下一個特殊地形：3500~7000px 後
+        nextSpecialEventX = endX + 5000 + mapRand() * 4000; // 下一個特殊地形：5000~9000px 後（讓常規地形有更多展示空間）
         mapGenLimit = endX;
         return;
     }
 
-    const chunkW = 800 + mapRand() * 600;
+    // ── 選擇本 chunk 的地形樣板（增加多樣性，讓行走變為主要基調）──
+    // 樣板說明：
+    //   plain    = 長平原，單段大片平地（喘息段）
+    //   rolling  = 丘陵，5-6 段連續緩升緩降（±25px）
+    //   plateau  = 高原，爬升→長高地→下降
+    //   valley   = 谷地，下降→低地→上升
+    //   cascade  = 階梯下坡，連續 4-5 段小平台往下
+    //   default  = 原本的隨機 2-4 段
+    const patternR = mapRand();
+    let pattern;
+    if (patternR < 0.18)      pattern = 'plain';
+    else if (patternR < 0.36) pattern = 'rolling';
+    else if (patternR < 0.52) pattern = 'plateau';
+    else if (patternR < 0.66) pattern = 'valley';
+    else if (patternR < 0.78) pattern = 'cascade';
+    else                      pattern = 'default';
+
+    // 依樣板決定 chunk 寬度與高度序列
+    const heights = [];      // 每段的 Y 值
+    const segWidths = [];    // 每段的寬度
+    const startY = 600 + mapRand() * 20; // 起始高度（接近地面）
+    if (pattern === 'plain') {
+        heights.push(startY);
+        segWidths.push(700 + mapRand() * 250);
+    } else if (pattern === 'rolling') {
+        const n = 5 + Math.floor(mapRand() * 2);
+        let y = startY;
+        for (let k = 0; k < n; k++) {
+            heights.push(y);
+            segWidths.push(200 + mapRand() * 120);
+            y += (mapRand() - 0.5) * 50; // ±25px 起伏
+            y = Math.max(560, Math.min(620, y));
+        }
+    } else if (pattern === 'plateau') {
+        // 入口低地 → 爬升到高地 → 高地平原 → 下降
+        heights.push(startY);                              segWidths.push(200 + mapRand() * 80);
+        heights.push(startY - 90);                          segWidths.push(350 + mapRand() * 150); // 高原（需跳 90px 上來）
+        heights.push(startY);                              segWidths.push(200 + mapRand() * 80);
+    } else if (pattern === 'valley') {
+        // 入口平地 → 下降到谷底 → 谷底低地 → 上升
+        heights.push(startY);                              segWidths.push(200 + mapRand() * 80);
+        heights.push(Math.min(startY + 40, 620));          segWidths.push(300 + mapRand() * 150); // 谷底
+        heights.push(startY);                              segWidths.push(200 + mapRand() * 80);
+    } else if (pattern === 'cascade') {
+        // 連續階梯往下（右下延伸）
+        const n = 4 + Math.floor(mapRand() * 2);
+        let y = 500 + mapRand() * 30; // 從高處開始
+        for (let k = 0; k < n; k++) {
+            heights.push(y);
+            segWidths.push(180 + mapRand() * 80);
+            y += 28 + mapRand() * 14; // 每階下 28~42px
+            if (y > 620) y = 620;
+        }
+    } else {
+        // default：原本的 2-4 段隨機
+        const n = 2 + Math.floor(mapRand() * 3);
+        let y = 500 + mapRand() * 120;
+        for (let k = 0; k < n; k++) {
+            heights.push(y);
+            segWidths.push(300 + mapRand() * 400);
+            y = Math.max(540, Math.min(620, y + (mapRand() - 0.5) * 80));
+        }
+    }
+
+    const chunkW = segWidths.reduce((a, b) => a + b, 0);
     const toX    = fromX + chunkW;
 
-    // 生成隨機地形段（高度 500-620，連接為階梯斜坡）
-    let curY   = 500 + mapRand() * 120; // 當前高度
-    let curX   = fromX;
-    const segCount = 2 + Math.floor(mapRand() * 3);
+    let curX = fromX;
+    let curY = heights[0];
+    const segCount = heights.length;
 
     for (let i = 0; i < segCount; i++) {
         // ── 計算本段場景（每 2000M = 40000px 切換一個場景）──
@@ -635,11 +698,10 @@ function generateChunk(fromX) {
         const segScene = Math.min(Math.floor(segDistM / 2000), 4);
         // 0=城市廢墟, 1=沙漠廢土, 2=叢林地帶, 3=工業地獄, 4=極地戰場
 
-        const segW   = 300 + mapRand() * 400;
+        const segW   = segWidths[i];
         const nextX  = Math.min(curX + segW, toX);
-        // 每段高度變化限制在 ±60px（讓坡度可以走過或跳過）
-        const nextY  = Math.max(540, Math.min(620, curY + (mapRand() - 0.5) * 80));
-        const flatW  = 200 + mapRand() * 200;
+        const nextY  = (i + 1 < heights.length) ? heights[i + 1] : curY;
+        const flatW  = Math.max(160, segW - 80); // 扣掉斜坡過渡區
         const flatX  = curX;
         const flatY  = curY;
 
@@ -806,8 +868,8 @@ function generateSpecialTerrain(startX, type) {
     switch (type) {
 
         case 'cliff': {
-            // 懸崖：斜坡爬高至 Y=450，寬平台，然後無路──直接跳下
-            const topY = 450;
+            // 懸崖：斜坡爬高至 Y=520，寬平台，然後無路──直接跳下
+            const topY = 520;
             buildTerrain(startX, 620, startX + 220, topY);
             platforms.push({ x: startX + 220, y: topY, w: 460, h: 200, special: 'cliff', color: '#4a6a3a' });
             boxes.push({ x: startX + 370, y: topY - 52, w: 58, h: 52, metal: mapRand() < 0.5 });
@@ -818,14 +880,14 @@ function generateSpecialTerrain(startX, type) {
 
         case 'bridge': {
             // 河川大橋：地面出現峽谷缺口，橋面架設在上方，掉入水中即死
-            const bridgeY = 490; // 橋面高於地面 Y=620，需跳躍上橋
+            const bridgeY = 540; // 橋面高於地面 Y=620，需跳躍上橋
             const bridgeW = 680;
             const gapStart = startX + 180; // 峽谷開始位置
             const gapEnd = gapStart + bridgeW;
             // 左側地面引道（明確地板平台）
             platforms.push({ x: startX, y: 620, w: 180, h: 60, color: '#3a5a2a' });
             // 左側跳台（高度漸增，引導玩家跳上橋）
-            platforms.push({ x: startX + 60, y: 560, w: 100, h: 100, color: '#4a6a3a' });
+            platforms.push({ x: startX + 60, y: 590, w: 100, h: 100, color: '#4a6a3a' });
             // 橋面主體（架設於峽谷上方）
             platforms.push({ x: gapStart, y: bridgeY, w: bridgeW, h: 16, special: 'bridge', color: '#7a6a3a' });
             // 橋欄杆
@@ -834,7 +896,7 @@ function generateSpecialTerrain(startX, type) {
                 boxes.push({ x: Math.floor(rx), y: bridgeY - 40, w: 16, h: 40, metal: false });
             }
             // 右側跳台
-            platforms.push({ x: gapEnd, y: 560, w: 100, h: 100, color: '#4a6a3a' });
+            platforms.push({ x: gapEnd, y: 590, w: 100, h: 100, color: '#4a6a3a' });
             // 右側地面引道
             platforms.push({ x: gapEnd + 100, y: 620, w: 180, h: 60, color: '#3a5a2a' });
             // ── 水域致死坑（地面缺口，落入即死，y=640 = 略低於地面 620）──
@@ -859,22 +921,22 @@ function generateSpecialTerrain(startX, type) {
         }
 
         case 'skyladder': {
-            // 天梯：6 塊發光跳板向右上爬升，需二段跳
+            // 天梯：7 塊鷹架向右上爬升（配合新跳躍高度，間距縮小為 42~56px）
             const steps = 7;
             let curX = startX + 30;
             let curY = 560;
             for (let k = 0; k < steps; k++) {
-                const pw = 70 + Math.floor(mapRand() * 35);
-                platforms.push({ x: curX, y: curY, w: pw, h: 160, special: 'skyladder', color: '#2a4a8a' });
+                const pw = 80 + Math.floor(mapRand() * 30);
+                platforms.push({ x: curX, y: curY, w: pw, h: 160, special: 'skyladder', color: '#604422' });
                 if (k === steps - 1) {
                     // 頂端放軍功幣
                     const mv = 5 + Math.floor(mapRand() * 6);
                     meritPickups.push({ x: curX + pw / 2, y: curY - 20, value: mv, life: 120000 });
                     boxes.push({ x: curX + 10, y: curY - 54, w: 50, h: 50, metal: true });
                 }
-                curX += 95 + Math.floor(mapRand() * 50) * (mapRand() > 0.3 ? 1 : -1);
-                curX = Math.max(curX, startX + (k + 1) * 80); // 防止向左回折太多
-                curY -= 65 + Math.floor(mapRand() * 20);
+                curX += 80 + Math.floor(mapRand() * 30) * (mapRand() > 0.3 ? 1 : -1);
+                curX = Math.max(curX, startX + (k + 1) * 70);
+                curY -= 42 + Math.floor(mapRand() * 14); // 42~56px 間距（單跳 144px 上限內）
                 if (curY < 400) curY = 400;
             }
             endX = curX + 200;
@@ -2237,11 +2299,15 @@ class Character {
 
     jump() {
         if (this._inMud || this._inQuicksand) return; // 泥濘/流沙中無法跳躍
+        // 跳躍冷卻：防止連按刷上天（100ms）
+        const now = Date.now();
+        if (this._lastJumpTime && now - this._lastJumpTime < 100) return;
         if (this.jumpsLeft > 0) {
-            // 一段跳：-15（更高滯空），二段跳：-14（幾乎同力，讓玩家精準控制落點）
-            this.vy = this.jumpsLeft === 2 ? -15 : -14;
+            // 一段跳：-12（合理高度，跨越一般地形）；二段跳：-9（微調落點，非再飛一次）
+            this.vy = this.jumpsLeft === 2 ? -12 : -9;
             this.jumpsLeft--;
             this.onGround = false;
+            this._lastJumpTime = now;
             SFX.jump();
         }
     }
@@ -2443,31 +2509,130 @@ class Character {
 
         const invincibleBlink = this.invincible && Math.floor(Date.now() / 150) % 2 === 0;
 
-        // ── 空降兵：繪製降落傘 ──
-        if (this.parachuting) {
-            const pvH = h; // character height in px
+        // ── 空降兵：繪製降落傘（含落地洩氣動畫）──
+        const _landAge = this._parachuteLandStartTime ? (Date.now() - this._parachuteLandStartTime) : Infinity;
+        const _paraVisible = this.parachuting || _landAge < 520;
+        if (_paraVisible) {
+            const pvH = h;
             const headScreenY = sy - pvH;
-            const pCX = sx, pCY = headScreenY - 55; // 傘中心在頭頂上方
-            const paraR = 50;
+            const landT = this.parachuting ? 0 : Math.min(1, _landAge / 520); // 0=在空中，1=完全洩氣
+            // 擺動：空中漂浮 ±5°，落地瞬間向側翻轉
+            const swayPhase = Date.now() * 0.0022 + (this.x * 0.01);
+            const swayAng = this.parachuting
+                ? Math.sin(swayPhase) * 0.09
+                : Math.sin(swayPhase) * 0.09 + (landT * 0.55 * Math.sign(Math.sin(swayPhase) || 1));
+            // 傘面尺寸：落地過程漸縮
+            const paraR = 50 * (1 - landT * 0.55);
+            // 傘中心：落地時往下墜 + 側移
+            const sag = landT * 28;
+            const pCX = sx + Math.sin(swayPhase) * 3 + landT * 18 * Math.sign(Math.sin(swayPhase) || 1);
+            const pCY = headScreenY - 55 + sag;
+            // 整體透明度：落地後期淡出
+            const paraAlpha = this.parachuting ? 1 : Math.max(0, 1 - (landT - 0.5) * 2);
+
             ctx.save();
-            // 傘面（4等份彩色）
-            const paraColors = ['#dd2222','#eeeeee','#dd2222','#eeeeee'];
-            for (let ps = 0; ps < 4; ps++) {
-                ctx.fillStyle = paraColors[ps];
+            ctx.globalAlpha = paraAlpha;
+            ctx.translate(pCX, pCY);
+            ctx.rotate(swayAng);
+
+            // ── 傘面：8 片梯形布料，紅白交替 ──
+            const panels = 8;
+            const panelCols = ['#d42222','#f2f0ee'];
+            const rimCol = '#2a1414';
+            for (let ps = 0; ps < panels; ps++) {
+                const a0 = Math.PI + ps * Math.PI / panels;
+                const a1 = Math.PI + (ps + 1) * Math.PI / panels;
+                const aM = (a0 + a1) / 2;
+                // 底層深色描邊
+                ctx.fillStyle = panelCols[ps % 2];
                 ctx.beginPath();
-                ctx.moveTo(pCX, pCY);
-                ctx.arc(pCX, pCY, paraR, Math.PI + ps * Math.PI / 4, Math.PI + (ps + 1) * Math.PI / 4);
+                ctx.moveTo(0, 0);
+                ctx.lineTo(Math.cos(a0) * paraR, Math.sin(a0) * paraR);
+                // 弧線：落地時內凹（洩氣感）
+                const bulgeR = paraR * (1 + (this.parachuting ? 0.02 * Math.sin(swayPhase + ps) : -0.15 * landT));
+                ctx.quadraticCurveTo(Math.cos(aM) * bulgeR * 1.02, Math.sin(aM) * bulgeR * 1.02, Math.cos(a1) * paraR, Math.sin(a1) * paraR);
                 ctx.closePath();
                 ctx.fill();
+                // 片與片之間接縫（深色）
+                ctx.strokeStyle = rimCol; ctx.lineWidth = 0.8;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(Math.cos(a0) * paraR, Math.sin(a0) * paraR);
+                ctx.stroke();
             }
-            // 傘邊框
-            ctx.strokeStyle = '#884444'; ctx.lineWidth = 1.5;
-            ctx.beginPath(); ctx.arc(pCX, pCY, paraR, Math.PI, 0); ctx.stroke();
-            // 傘繩（5根）
-            ctx.strokeStyle = '#cccccc'; ctx.lineWidth = 0.8;
-            for (let pr = 0; pr < 5; pr++) {
-                const ropeTopX = pCX + (pr - 2) * (paraR * 0.4);
-                ctx.beginPath(); ctx.moveTo(ropeTopX, pCY); ctx.lineTo(pCX, headScreenY + 10); ctx.stroke();
+            // 傘面下緣弧線（強調邊界）
+            ctx.strokeStyle = rimCol; ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            for (let ps = 0; ps <= panels; ps++) {
+                const a = Math.PI + ps * Math.PI / panels;
+                const px = Math.cos(a) * paraR, py = Math.sin(a) * paraR;
+                if (ps === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+            // 頂部透氣孔
+            ctx.fillStyle = '#1a0a0a';
+            ctx.beginPath(); ctx.arc(0, -paraR * 0.96, 2.2, 0, Math.PI * 2); ctx.fill();
+            // 傘面內側陰影（立體感）
+            const shadeGr = ctx.createRadialGradient(0, -paraR * 0.3, paraR * 0.2, 0, 0, paraR);
+            shadeGr.addColorStop(0, 'rgba(0,0,0,0)');
+            shadeGr.addColorStop(1, 'rgba(0,0,0,0.25)');
+            ctx.fillStyle = shadeGr;
+            ctx.beginPath();
+            ctx.arc(0, 0, paraR, Math.PI, 0);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.restore();
+
+            // ── 吊繩：8 條，從傘面邊緣連到胸前吊帶（含彎折）──
+            ctx.save();
+            ctx.globalAlpha = paraAlpha;
+            const harnessY = headScreenY + 14;
+            const harnessXL = sx - 6, harnessXR = sx + 6;
+            for (let rp = 0; rp < panels; rp++) {
+                // 傘面上的連接點（接縫位置，受傘面擺動影響）
+                const a = Math.PI + (rp + 0.5) * Math.PI / panels;
+                const anchorX = pCX + Math.cos(a + swayAng) * paraR * 0.96;
+                const anchorY = pCY + Math.sin(a + swayAng) * paraR * 0.96;
+                // 下端吊帶接點：左/右對稱分配
+                const toLeft = rp < panels / 2;
+                const harX = toLeft ? harnessXL : harnessXR;
+                const harY = harnessY;
+                // 繩子中控點：空中微弧，落地時大幅鬆弛彎折
+                const slack = this.parachuting
+                    ? 3 * Math.sin(swayPhase + rp * 0.6)
+                    : 3 * Math.sin(swayPhase + rp * 0.6) + landT * (6 + rp % 2 * 4);
+                const midX = (anchorX + harX) / 2 + slack;
+                const midY = (anchorY + harY) / 2 + Math.abs(slack) * 1.2 + landT * 10;
+                ctx.strokeStyle = landT > 0.3 ? '#555' : '#dddddd';
+                ctx.lineWidth = 0.8;
+                ctx.beginPath();
+                ctx.moveTo(anchorX, anchorY);
+                ctx.quadraticCurveTo(midX, midY, harX, harY);
+                ctx.stroke();
+            }
+            // ── 胸前吊帶 X 交叉 ──
+            if (paraAlpha > 0.2) {
+                ctx.strokeStyle = '#3a2a1a';
+                ctx.lineWidth = 2.2;
+                const chestT = 1 - landT * 0.5; // 落地時 X 變得更平
+                // 交叉兩條斜線（胸口 X）
+                ctx.beginPath();
+                ctx.moveTo(sx - 9 * chestT, harnessY);
+                ctx.lineTo(sx + 9 * chestT, harnessY + 14);
+                ctx.moveTo(sx + 9 * chestT, harnessY);
+                ctx.lineTo(sx - 9 * chestT, harnessY + 14);
+                ctx.stroke();
+                // 腰部水平帶
+                ctx.lineWidth = 3.2;
+                ctx.strokeStyle = '#241810';
+                ctx.beginPath();
+                ctx.moveTo(sx - 10, harnessY + 16);
+                ctx.lineTo(sx + 10, harnessY + 16);
+                ctx.stroke();
+                // 扣環
+                ctx.fillStyle = '#aa8844';
+                ctx.fillRect(sx - 2, harnessY + 14, 4, 5);
             }
             ctx.restore();
         }
@@ -4204,6 +4369,7 @@ class Bot extends Character {
             // 降落偵測：碰到地板或平台時轉為一般士兵
             if (this.onGround || this.y >= GROUND_Y) {
                 this.parachuting = false;
+                this._parachuteLandStartTime = Date.now();
                 this.vy = 0;
                 this.state = 'patrol';
                 floatingTexts.push({ x: this.x, y: this.y - 60, text: '空降！', life: 1.2, color: '#ffaa44' });
@@ -4897,16 +5063,51 @@ function drawBackground(cam, distM) {
             return;
         }
         if (p.special === 'skyladder') {
-            // 天梯跳板：發光藍色霓虹
-            const pulse = 0.55 + Math.sin(Date.now() * 0.005 + p.x * 0.015) * 0.35;
-            ctx.fillStyle = `rgba(30,80,200,${pulse})`;
-            ctx.fillRect(sx, sy, p.w, p.h);
-            ctx.shadowColor = '#4488ff';
-            ctx.shadowBlur = 12;
-            ctx.strokeStyle = `rgba(80,160,255,${pulse + 0.2})`;
+            // 天梯跳板：金屬工業鷹架（工業風木板+鐵架，取代霓虹藍）
+            // 踏板頂面（深棕色木板 + 金屬邊條）
+            const plankGr = ctx.createLinearGradient(sx, sy, sx, sy + 16);
+            plankGr.addColorStop(0, '#7a5a30');
+            plankGr.addColorStop(0.5, '#604422');
+            plankGr.addColorStop(1, '#4a3418');
+            ctx.fillStyle = plankGr;
+            ctx.fillRect(sx, sy, p.w, 10);
+            // 木紋線
+            ctx.strokeStyle = 'rgba(40,25,10,0.5)'; ctx.lineWidth = 0.6;
+            for (let wgx = sx + 12; wgx < sx + p.w - 6; wgx += 14) {
+                ctx.beginPath();
+                ctx.moveTo(wgx, sy + 1);
+                ctx.lineTo(wgx, sy + 9);
+                ctx.stroke();
+            }
+            // 金屬鋼樑邊條（上緣）
+            ctx.fillStyle = '#8a8a94';
+            ctx.fillRect(sx, sy, p.w, 2);
+            ctx.fillStyle = 'rgba(230,235,245,0.55)';
+            ctx.fillRect(sx, sy, p.w, 1);
+            // 底部橫樑
+            ctx.fillStyle = '#2a2a32';
+            ctx.fillRect(sx, sy + 10, p.w, 3);
+            // 左右支撐柱（垂直，延伸到下一個踏板高度，模擬鷹架）
+            ctx.fillStyle = '#3a3a42';
+            ctx.fillRect(sx + 2, sy + 13, 4, Math.min(p.h - 13, 50));
+            ctx.fillRect(sx + p.w - 6, sy + 13, 4, Math.min(p.h - 13, 50));
+            // 螺栓裝飾
+            ctx.fillStyle = '#c8c8d0';
+            ctx.beginPath(); ctx.arc(sx + 5, sy + 6, 1.3, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(sx + p.w - 5, sy + 6, 1.3, 0, Math.PI*2); ctx.fill();
+            // 警示黃黑斜條（危險提示，頂面微微透明）
+            const stripeT = Math.floor(Date.now() * 0.04) % 14;
+            ctx.save();
+            ctx.globalAlpha = 0.18;
+            ctx.strokeStyle = '#ffcc22';
             ctx.lineWidth = 2;
-            ctx.strokeRect(sx, sy, p.w, p.h);
-            ctx.shadowBlur = 0;
+            for (let st = -14; st < p.w + 14; st += 10) {
+                ctx.beginPath();
+                ctx.moveTo(sx + st + stripeT, sy + 9);
+                ctx.lineTo(sx + st + stripeT + 4, sy);
+                ctx.stroke();
+            }
+            ctx.restore();
             return;
         }
 
@@ -6400,10 +6601,12 @@ function drawHUD(player, bots, cam, gameRef) {
     }
 
     // ── 軍團模式：隊友血量條（置於技能按鈕下方，避免重疊）──
-    if (game && game.mode === 'squad' && game.allyBots && game.allyBots.length > 0) {
+    // 使用 _squadRoster 確保隊友死亡淡出後血條仍保留（顯示 KIA），只是整排不會消失
+    const _squadList = (game && game.mode === 'squad') ? (game._squadRoster || game.allyBots) : null;
+    if (_squadList && _squadList.length > 0) {
         const allyPanelX = 8, allyPanelY = 200; // 技能按鈕(Y=150~194)下方
         const allyRowH = 24, allyHdrH = 18;
-        const allyPanelH = allyHdrH + game.allyBots.length * allyRowH;
+        const allyPanelH = allyHdrH + _squadList.length * allyRowH;
         ctx.fillStyle = 'rgba(0,18,38,0.82)';
         ctx.fillRect(allyPanelX, allyPanelY, 268, allyPanelH);
         ctx.strokeStyle = '#1a4466'; ctx.lineWidth = 1.5;
@@ -6412,29 +6615,34 @@ function drawHUD(player, bots, cam, gameRef) {
         ctx.fillStyle = '#1a4a7a'; ctx.fillRect(allyPanelX, allyPanelY, 268, 2);
         ctx.font = 'bold 11px Courier New'; ctx.fillStyle = '#4488bb'; ctx.textAlign = 'left';
         ctx.fillText('🔰 SQUAD', allyPanelX + 6, allyPanelY + 14);
-        game.allyBots.forEach((ally, ai) => {
+        _squadList.forEach((ally, ai) => {
             const ay = allyPanelY + allyHdrH + ai * allyRowH;
             const aHpPct = ally.dead ? 0 : Math.max(0, ally.hp / (ally._maxHp || 100));
             const aCol = aHpPct > 0.6 ? '#44cc88' : aHpPct > 0.3 ? '#ffaa22' : '#ff4444';
             // 隊友名（角色名）
-            const aName = (ally._charDef ? ally._charDef.name : ally.name);
+            const aName = (ally._charDef ? ally._charDef.name : ally.name) || 'ALLY';
             ctx.fillStyle = ally.dead ? '#553333' : '#aaccee';
             ctx.font = `${ally.dead ? '' : 'bold '}11px Courier New`; ctx.textAlign = 'left';
             ctx.fillText(aName.slice(0, 7), allyPanelX + 6, ay + 16);
-            // 血量條
+            // 血量條：死亡時保留空條（深紅底色 + 暗紅外框 + KIA 文字）
             const barX = allyPanelX + 74, barW = 186, barH = 13;
-            ctx.fillStyle = '#111'; ctx.fillRect(barX, ay + 4, barW, barH);
-            ctx.fillStyle = ally.dead ? '#331111' : aCol;
-            ctx.fillRect(barX, ay + 4, barW * aHpPct, barH);
-            ctx.strokeStyle = '#2a4060'; ctx.lineWidth = 0.8;
+            ctx.fillStyle = ally.dead ? '#1a0808' : '#111';
+            ctx.fillRect(barX, ay + 4, barW, barH);
+            if (!ally.dead) {
+                ctx.fillStyle = aCol;
+                ctx.fillRect(barX, ay + 4, barW * aHpPct, barH);
+            }
+            // 外框（死亡時變暗紅）
+            ctx.strokeStyle = ally.dead ? '#552222' : '#2a4060';
+            ctx.lineWidth = 0.8;
             ctx.strokeRect(barX, ay + 4, barW, barH);
-            // HP 數字
+            // HP 數字 / KIA
             if (!ally.dead) {
                 ctx.fillStyle = '#aabbcc'; ctx.font = '8px Courier New'; ctx.textAlign = 'right';
                 ctx.fillText(`${Math.ceil(ally.hp)}`, barX + barW - 2, ay + 13);
             } else {
-                ctx.fillStyle = '#883333'; ctx.font = 'bold 9px Courier New'; ctx.textAlign = 'center';
-                ctx.fillText('KIA', barX + barW / 2, ay + 13);
+                ctx.fillStyle = '#cc4444'; ctx.font = 'bold 9px Courier New'; ctx.textAlign = 'center';
+                ctx.fillText('✖ KIA', barX + barW / 2, ay + 13);
             }
         });
         ctx.textAlign = 'left';
@@ -6639,13 +6847,33 @@ function drawHUD(player, bots, cam, gameRef) {
 
     ctx.restore();
 
-    // ---- 手榴彈數量 ----
+    // ---- 手榴彈數量（放在武器面板正上方，避免與彈藥介面重疊）----
     {
-        const gx = GW - 248, gy = GH - 98;
-        ctx.textAlign = 'left';
-        ctx.fillStyle = player.grenades > 0 ? '#88ff44' : '#664444';
+        const gW = 100, gH = 26;
+        const gx = ammoX + ammoW - gW, gy = ammoY - gH - 6;
+        const nadeCol = player.grenades > 0 ? '#88ff44' : '#664444';
+        // 小面板背景
+        ctx.fillStyle = 'rgba(6,10,16,0.92)';
+        ctx.fillRect(gx, gy, gW, gH);
+        ctx.strokeStyle = nadeCol + '88'; ctx.lineWidth = 1;
+        ctx.strokeRect(gx + 0.5, gy + 0.5, gW - 1, gH - 1);
+        // 左側條紋（類型色）
+        ctx.fillStyle = nadeCol;
+        ctx.fillRect(gx, gy, 3, gH);
+        // Icon
+        ctx.font = '16px sans-serif';
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillText('💣', gx + 8, gy + gH/2 + 1);
+        // 數量
         ctx.font = 'bold 14px Courier New';
-        ctx.fillText(`💣 × ${player.grenades}  [F]`, gx, gy);
+        ctx.fillStyle = nadeCol;
+        ctx.fillText(`× ${player.grenades}`, gx + 32, gy + gH/2);
+        // [F] 按鍵提示
+        ctx.font = 'bold 9px Courier New';
+        ctx.fillStyle = '#6688aa';
+        ctx.textAlign = 'right';
+        ctx.fillText('[ F ]', gx + gW - 8, gy + gH/2);
+        ctx.textBaseline = 'alphabetic';
     }
 
     // （技能按鈕已移至左上角 HP 面板下方，見上方程式碼）
@@ -6727,19 +6955,6 @@ function drawHUD(player, bots, cam, gameRef) {
             ctx.beginPath(); ctx.arc(cx, cy, 2.5, 0, Math.PI * 2); ctx.stroke();
             ctx.fillStyle = '#0f0';
             ctx.beginPath(); ctx.arc(cx, cy, 0.8, 0, Math.PI * 2); ctx.fill();
-
-            // 4. 斜向刻度（45度 四條短線）
-            ctx.lineWidth = 0.8;
-            ctx.strokeStyle = 'rgba(0,255,0,0.5)';
-            const diag = spread + 9;
-            const diagL = 3;
-            [[1,1],[1,-1],[-1,1],[-1,-1]].forEach(([sx, sy]) => {
-                const d = 0.7071; // 1/sqrt(2)
-                ctx.beginPath();
-                ctx.moveTo(cx + sx * diag * d, cy + sy * diag * d);
-                ctx.lineTo(cx + sx * (diag + diagL) * d, cy + sy * (diag + diagL) * d);
-                ctx.stroke();
-            });
 
             // 後座力時：顯示脈動環
             if (player.recoil > 3) {
@@ -7374,6 +7589,8 @@ class Game {
             }
         }
         this.allCharacters = [this.player, ...this.allyBots, ...this.bots];
+        // 快照所有隊友（供結算畫面用，不受生存狀態影響）
+        this._squadRoster = [...this.allyBots];
     }
 
     // 根據玩家最遠距離決定區域
@@ -8415,12 +8632,14 @@ class Game {
             if (b.x < playerXCache - 3000) return false;
             return true;
         });
-        // 同樣清理已消逝或掉出地圖的軍團隊友（雖然不該發生，保險）
+        // 軍團隊友：一般清除，但 _squadRoster 快照在 Game 開始時已保留，
+        // 結算畫面用快照讀取每個原始隊友的最終戰績，所以 allyBots 被濾空無妨。
+        const allyBefore = this.allyBots.length;
         this.allyBots = this.allyBots.filter(a =>
             !(a.dead && a.deathFade <= 0) && a.x > playerXCache - 3000
         );
-        if (this.bots.length !== before) {
-            // ✱ 修正：必須包含 allyBots，否則軍團模式下隊友會消失於 allCharacters
+        // 任何一方減少都要重建 allCharacters 保持 AI 迭代正確
+        if (this.bots.length !== before || this.allyBots.length !== allyBefore) {
             this.allCharacters = [this.player, ...this.allyBots, ...this.bots];
         }
 
@@ -8612,84 +8831,193 @@ class Game {
             ];
             const skillUnlockCosts = { q: 18, w: 24, e: 38 };
             const shopItems = [
-                // ── 手榴彈 ──
-                { label: '💣 手榴彈 +1',              type:'nade', cost: 6 },
-                // ── 技能解鎖（角色專屬）──
+                { label: '手榴彈 +1', icon:'💣', type:'nade', cost: 6, desc:'增加一顆戰術手榴彈' },
                 ...charSkillDefs.map(sk => ({
-                    label: `${sk.icon} 解鎖 ${sk.key.toUpperCase()}：${sk.label.slice(2)}`,
+                    label: `解鎖 ${sk.key.toUpperCase()}：${sk.label.slice(2)}`,
+                    icon: sk.icon, sk,
                     type: 'skill', skill: sk.key,
                     cost: skillUnlockCosts[sk.key] || 18,
-                    desc: sk.desc + `  消耗${sk.cost}能量`,
+                    desc: sk.desc + ` / ${sk.cost}能量`,
                     locked: !p.skillUnlocked[sk.key],
                 })),
             ];
 
-            const panW = 430, panH = 46 + shopItems.length * 40 + 16;
-            const panX = GW / 2 - panW / 2;
-            const panY = GH / 2 - panH / 2;
+            const itemH = 54, itemGap = 4;
+            const panW = 500;
+            const headerH = 78;
+            const footerH = 26;
+            const panH = headerH + shopItems.length * (itemH + itemGap) + footerH;
+            const panX = Math.round(GW / 2 - panW / 2);
+            const panY = Math.round(GH / 2 - panH / 2);
 
-            ctx.fillStyle = 'rgba(8,12,22,0.96)';
+            // ── 外層微光暈 ──
+            ctx.save();
+            ctx.shadowColor = 'rgba(255,190,70,0.22)'; ctx.shadowBlur = 20;
+            ctx.fillStyle = 'rgba(6,9,14,0.97)';
             ctx.fillRect(panX, panY, panW, panH);
-            ctx.strokeStyle = '#aa8800';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(panX, panY, panW, panH);
+            ctx.restore();
 
-            // 標題
-            ctx.fillStyle = '#ffdd44';
-            ctx.font = 'bold 17px Courier New';
+            // ── 深度內層底色 ──
+            ctx.fillStyle = 'rgba(14,18,26,0.55)';
+            ctx.fillRect(panX + 4, panY + 4, panW - 8, panH - 8);
+
+            // ── 雙層邊框（外琥珀金 + 內深棕）──
+            ctx.strokeStyle = '#d4a64a'; ctx.lineWidth = 2;
+            ctx.strokeRect(panX + 0.5, panY + 0.5, panW - 1, panH - 1);
+            ctx.strokeStyle = '#5a4020'; ctx.lineWidth = 1;
+            ctx.strokeRect(panX + 4.5, panY + 4.5, panW - 9, panH - 9);
+
+            // ── 四角軍事 bracket ──
+            const br = 14;
+            ctx.strokeStyle = '#ffd866'; ctx.lineWidth = 2.5;
+            [[panX, panY, 1, 1], [panX + panW, panY, -1, 1], [panX, panY + panH, 1, -1], [panX + panW, panY + panH, -1, -1]].forEach(([bx, by, dx, dy]) => {
+                ctx.beginPath();
+                ctx.moveTo(bx + br * dx, by);
+                ctx.lineTo(bx, by);
+                ctx.lineTo(bx, by + br * dy);
+                ctx.stroke();
+            });
+
+            // ── 標題區 ──
+            const titleGr = ctx.createLinearGradient(panX, panY + 8, panX, panY + headerH);
+            titleGr.addColorStop(0, 'rgba(50,32,10,0.55)');
+            titleGr.addColorStop(1, 'rgba(10,7,3,0)');
+            ctx.fillStyle = titleGr;
+            ctx.fillRect(panX + 8, panY + 8, panW - 16, headerH - 14);
+
+            // 英文副標
+            ctx.font = 'bold 9px Courier New';
+            ctx.fillStyle = '#8a6a30';
             ctx.textAlign = 'center';
-            ctx.fillText(`⭐ 軍火商店`, panX + panW / 2, panY + 20);
-            ctx.fillStyle = '#ffee88';
-            ctx.font = '13px Courier New';
-            ctx.fillText(`軍功: ${this.merit}  |  手榴彈: ${p.grenades}  |  能量: ${Math.floor(p.skillEnergy)}/${p.skillEnergyMax||100}`, panX + panW / 2, panY + 36);
+            ctx.letterSpacing = '3px';
+            ctx.fillText('◆  ARMORY  ‧  TACTICAL PROCUREMENT  ◆', panX + panW / 2, panY + 22);
+            ctx.letterSpacing = '0px';
 
+            // 主標題
+            ctx.font = 'bold 22px Courier New';
+            ctx.fillStyle = '#ffd866';
+            ctx.shadowColor = '#ffaa22'; ctx.shadowBlur = 8;
+            ctx.fillText('軍  火  商  店', panX + panW / 2, panY + 46);
+            ctx.shadowBlur = 0;
+
+            // 標題下裝飾線
+            ctx.strokeStyle = '#aa7830'; ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(panX + panW/2 - 110, panY + 54);
+            ctx.lineTo(panX + panW/2 - 14, panY + 54);
+            ctx.moveTo(panX + panW/2 + 14, panY + 54);
+            ctx.lineTo(panX + panW/2 + 110, panY + 54);
+            ctx.stroke();
+            ctx.fillStyle = '#aa7830';
+            ctx.beginPath();
+            ctx.arc(panX + panW/2, panY + 54, 2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 資源條（三個獨立區塊）
+            const resY = panY + 66;
+            const resItems = [
+                { lbl: '軍功',   val: `${this.merit}`, col: '#ffd866' },
+                { lbl: '手榴彈', val: `×${p.grenades}`, col: '#ff9966' },
+                { lbl: '能量',   val: `${Math.floor(p.skillEnergy)}/${p.skillEnergyMax||100}`, col: '#66ccff' },
+            ];
+            resItems.forEach((r, ri) => {
+                const cx = panX + (panW / 3) * (ri + 0.5);
+                ctx.font = 'bold 8px Courier New'; ctx.fillStyle = '#556677';
+                ctx.letterSpacing = '2px';
+                ctx.fillText(r.lbl.toUpperCase ? r.lbl : r.lbl, cx, resY);
+                ctx.letterSpacing = '0px';
+                ctx.font = 'bold 13px Courier New'; ctx.fillStyle = r.col;
+                ctx.fillText(r.val, cx, resY + 12);
+            });
+
+            // ── 物品列表 ──
             shopItems.forEach((item, idx) => {
-                const iy = panY + 46 + idx * 40;
+                const iy = panY + headerH + idx * (itemH + itemGap);
+                const ix = panX + 12;
+                const iw = panW - 24;
                 const alreadyOwned = item.type === 'skill' && p.skillUnlocked[item.skill];
                 const canAfford = !alreadyOwned && this.merit >= item.cost;
                 const isHover = this.shopHover === idx;
 
-                // 分組顏色
-                let baseColor = 'rgba(18,22,35,0.75)';
-                if (item.type === 'nade')  baseColor = 'rgba(20,35,15,0.75)';
-                if (item.type === 'skill') baseColor = 'rgba(28,18,35,0.75)';
-                if (alreadyOwned)          baseColor = 'rgba(10,40,10,0.6)';
+                // 底色
+                let bgColor;
+                if (alreadyOwned) bgColor = 'rgba(14,38,18,0.88)';
+                else if (isHover && canAfford) bgColor = 'rgba(60,44,10,0.95)';
+                else if (isHover) bgColor = 'rgba(48,16,12,0.95)';
+                else bgColor = 'rgba(10,14,22,0.88)';
+                ctx.fillStyle = bgColor;
+                ctx.fillRect(ix, iy, iw, itemH);
 
-                ctx.fillStyle = isHover
-                    ? (canAfford ? 'rgba(80,60,0,0.92)' : 'rgba(55,20,20,0.92)')
-                    : baseColor;
-                ctx.fillRect(panX + 10, iy, panW - 20, 34);
-                ctx.strokeStyle = alreadyOwned ? '#44aa44' : (canAfford ? '#886600' : '#442200');
-                ctx.lineWidth = 1;
-                ctx.strokeRect(panX + 10, iy, panW - 20, 34);
+                // 邊框
+                let borderCol, borderW;
+                if (alreadyOwned) { borderCol = '#44aa66'; borderW = 1; }
+                else if (isHover && canAfford) { borderCol = '#ffcc44'; borderW = 1.8; }
+                else if (canAfford) { borderCol = '#6a5020'; borderW = 1; }
+                else { borderCol = '#2e2a22'; borderW = 1; }
+                if (isHover && canAfford) { ctx.shadowColor = '#ffcc44'; ctx.shadowBlur = 8; }
+                ctx.strokeStyle = borderCol; ctx.lineWidth = borderW;
+                ctx.strokeRect(ix + 0.5, iy + 0.5, iw - 1, itemH - 1);
+                ctx.shadowBlur = 0;
 
+                // 左側 icon 方塊
+                const iconBoxX = ix + 8, iconBoxY = iy + 8;
+                const iconBoxS = itemH - 16;
+                const accCol = item.type === 'nade' ? '#88ff66' : (item.sk && item.sk.color) || '#ffaa44';
+                ctx.fillStyle = accCol + '22';
+                ctx.fillRect(iconBoxX, iconBoxY, iconBoxS, iconBoxS);
+                ctx.strokeStyle = accCol + '88'; ctx.lineWidth = 1;
+                ctx.strokeRect(iconBoxX + 0.5, iconBoxY + 0.5, iconBoxS - 1, iconBoxS - 1);
+                // Icon emoji
+                ctx.font = '22px sans-serif';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.globalAlpha = alreadyOwned ? 0.45 : 1;
+                ctx.fillText(item.icon || '?', iconBoxX + iconBoxS/2, iconBoxY + iconBoxS/2 + 1);
+                ctx.globalAlpha = 1;
+                ctx.textBaseline = 'alphabetic';
+
+                // 文字區
+                const tx = iconBoxX + iconBoxS + 12;
                 ctx.textAlign = 'left';
-                ctx.fillStyle = alreadyOwned ? '#44ff88' : (canAfford ? '#fff' : '#666');
-                ctx.font = 'bold 12px Courier New';
-                ctx.fillText(alreadyOwned ? item.label + ' ✓已解鎖' : item.label, panX + 18, iy + 14);
-
+                ctx.font = 'bold 14px Courier New';
+                ctx.fillStyle = alreadyOwned ? '#88dd99' : (canAfford ? '#ffffff' : '#889098');
+                ctx.fillText(alreadyOwned ? item.label + '  ✓' : item.label, tx, iy + 22);
                 if (item.desc) {
-                    ctx.fillStyle = alreadyOwned ? '#226622' : '#888';
-                    ctx.font = '10px Courier New';
-                    ctx.fillText(item.desc, panX + 18, iy + 27);
+                    ctx.font = '11px Courier New';
+                    ctx.fillStyle = alreadyOwned ? '#446655' : (canAfford ? '#8ba4b8' : '#555f6a');
+                    ctx.fillText(item.desc, tx, iy + 40);
                 }
 
+                // 右側：價格
+                const priceX = ix + iw - 14;
                 ctx.textAlign = 'right';
-                ctx.fillStyle = alreadyOwned ? '#226622' : (canAfford ? '#ffdd44' : '#664400');
-                ctx.font = 'bold 13px Courier New';
-                ctx.fillText(alreadyOwned ? '---' : `⭐ ${item.cost}`, panX + panW - 16, iy + 20);
+                if (alreadyOwned) {
+                    ctx.font = 'bold 11px Courier New';
+                    ctx.fillStyle = '#55cc77';
+                    ctx.fillText('已 解 鎖', priceX, iy + 32);
+                } else {
+                    ctx.font = 'bold 16px Courier New';
+                    ctx.fillStyle = canAfford ? '#ffd866' : '#664c22';
+                    if (canAfford) { ctx.shadowColor = '#ffaa22'; ctx.shadowBlur = 4; }
+                    ctx.fillText(`★ ${item.cost}`, priceX, iy + 30);
+                    ctx.shadowBlur = 0;
+                    ctx.font = '8px Courier New';
+                    ctx.fillStyle = canAfford ? '#aa8844' : '#443322';
+                    ctx.letterSpacing = '2px';
+                    ctx.fillText('MERIT', priceX, iy + 42);
+                    ctx.letterSpacing = '0px';
+                }
             });
 
-            ctx.fillStyle = '#446688';
-            ctx.font = '11px Courier New';
+            // ── 底部提示 ──
+            ctx.font = '10px Courier New';
             ctx.textAlign = 'center';
-            ctx.fillText('[放開 Shift] 關閉  |  點擊購買', panX + panW / 2, panY + panH - 5);
+            ctx.fillStyle = '#667788';
+            ctx.fillText('[ 放開 SHIFT ] 關閉     │     [ 點擊 ] 購買', panX + panW / 2, panY + panH - 10);
 
             // 儲存商店面板資訊供點擊判斷
             this._shopItems = shopItems;
-            this._shopPanelRect = { x: panX, y: panY + 46, itemH: 40, count: shopItems.length };
+            this._shopPanelRect = { x: panX + 12, y: panY + headerH, itemH: itemH + itemGap, count: shopItems.length, w: panW - 24 };
         } else {
-            // 商店關閉時清除面板資訊，防止殘留判定
             this._shopPanelRect = null;
             this._shopItems = null;
         }
@@ -8852,7 +9180,7 @@ class Game {
             ctx.globalAlpha = 1;
 
             // ══ 3. 左側面板 ─ 角色資訊 & 軍階 ══
-            const LP_X=22, LP_Y=68, LP_W=338, LP_H=556;
+            const LP_X=22, LP_Y=90, LP_W=338, LP_H=568;
             const la = fi(T_LEFT, 400);
             ctx.globalAlpha = la;
             // 面板背景（漸層）
@@ -8899,8 +9227,8 @@ class Game {
                 ctx.globalAlpha = la * rkA;
 
                 // ── 軍階階梯（從高到低列出，動態亮起）──
-                const ladderY0 = LP_Y + 224;
-                const rkRowH = 16;  // 每階高度
+                const ladderY0 = LP_Y + 220;
+                const rkRowH = 13;  // 每階高度（壓縮以留給底部分數區）
                 const rkN = RANKS.length; // 17
                 // 動畫：score 數字從 0 跑到最終值，階梯跟著亮
                 const scoreAnimT = Math.min(1, (elapsed - T_RANK) / 1800);
@@ -8936,19 +9264,19 @@ class Game {
                     // 軍階名稱（中文）
                     ctx.textAlign = 'left';
                     if (isCurrentRank && scoreAnimT >= 1) {
-                        ctx.font = 'bold 14px Courier New';
+                        ctx.font = 'bold 12px Courier New';
                         ctx.fillStyle = r.color;
-                        ctx.shadowColor = r.color; ctx.shadowBlur = 10;
+                        ctx.shadowColor = r.color; ctx.shadowBlur = 8;
                     } else if (isLitUp && !isCurrentRank) {
-                        ctx.font = '12px Courier New';
+                        ctx.font = '11px Courier New';
                         ctx.fillStyle = r.color + '55';
                         ctx.shadowBlur = 0;
                     } else if (isBeingSwept) {
-                        ctx.font = 'bold 13px Courier New';
+                        ctx.font = 'bold 11px Courier New';
                         ctx.fillStyle = r.color;
-                        ctx.shadowColor = r.color; ctx.shadowBlur = 5;
+                        ctx.shadowColor = r.color; ctx.shadowBlur = 4;
                     } else {
-                        ctx.font = '11px Courier New';
+                        ctx.font = '10px Courier New';
                         ctx.fillStyle = '#222222';
                         ctx.shadowBlur = 0;
                     }
@@ -8960,54 +9288,97 @@ class Game {
                     // 英文名（右對齊）
                     ctx.textAlign = 'right';
                     if (isCurrentRank && scoreAnimT >= 1) {
-                        ctx.fillStyle = r.color + 'bb'; ctx.font = '11px Courier New';
+                        ctx.fillStyle = r.color + 'bb'; ctx.font = '10px Courier New';
                     } else if (isLitUp && !isCurrentRank) {
-                        ctx.fillStyle = r.color + '33'; ctx.font = '10px Courier New';
+                        ctx.fillStyle = r.color + '33'; ctx.font = '9px Courier New';
                     } else if (isBeingSwept) {
-                        ctx.fillStyle = r.color + '99'; ctx.font = '11px Courier New';
+                        ctx.fillStyle = r.color + '99'; ctx.font = '10px Courier New';
                     } else {
-                        ctx.fillStyle = '#151515'; ctx.font = '10px Courier New';
+                        ctx.fillStyle = '#151515'; ctx.font = '9px Courier New';
                     }
                     ctx.fillText(r.en, LP_X + LP_W - 10, ry + rkRowH - 3);
                 }
 
-                // ── 評分區（階梯下方）──
-                const scoreY0 = ladderY0 + rkN * rkRowH + 4;
-                ctx.textAlign = 'center';
-                ctx.strokeStyle = '#2a1010'; ctx.lineWidth = 1;
-                ctx.beginPath(); ctx.moveTo(LP_X + 18, scoreY0); ctx.lineTo(LP_X + LP_W - 18, scoreY0); ctx.stroke();
+                // ══ 評分區（階梯下方，卡片式設計）══
+                const scoreY0 = ladderY0 + rkN * rkRowH + 8;
+                const cardX = LP_X + 16, cardW = LP_W - 32;
+                const cardH = 116;
+                // 卡片背景（金色漸層底）
+                const cardBg = ctx.createLinearGradient(cardX, scoreY0, cardX, scoreY0 + cardH);
+                cardBg.addColorStop(0, 'rgba(50,28,8,0.85)');
+                cardBg.addColorStop(0.5, 'rgba(30,20,8,0.90)');
+                cardBg.addColorStop(1, 'rgba(14,10,4,0.92)');
+                ctx.fillStyle = cardBg;
+                ctx.fillRect(cardX, scoreY0, cardW, cardH);
+                // 卡片邊框（琥珀金）
+                ctx.strokeStyle = '#aa7830'; ctx.lineWidth = 1.5;
+                ctx.strokeRect(cardX + 0.5, scoreY0 + 0.5, cardW - 1, cardH - 1);
+                // 頂部金邊
+                ctx.fillStyle = '#d4a64a';
+                ctx.fillRect(cardX, scoreY0, cardW, 2);
+                // 四角 bracket
+                const cbr = 8;
+                ctx.strokeStyle = '#ffd866'; ctx.lineWidth = 2;
+                [[cardX, scoreY0, 1, 1], [cardX + cardW, scoreY0, -1, 1], [cardX, scoreY0 + cardH, 1, -1], [cardX + cardW, scoreY0 + cardH, -1, -1]].forEach(([bx, by, dx, dy]) => {
+                    ctx.beginPath();
+                    ctx.moveTo(bx + cbr * dx, by);
+                    ctx.lineTo(bx, by);
+                    ctx.lineTo(bx, by + cbr * dy);
+                    ctx.stroke();
+                });
 
-                // 當前軍階名（一行，居中）
-                if (scoreAnimT >= 1) {
-                    const rankPulse = 0.8 + Math.sin(elapsed * 0.005) * 0.2;
-                    ctx.font = 'bold 32px Courier New';
-                    ctx.fillStyle = rankObj.color;
-                    ctx.shadowColor = rankObj.color; ctx.shadowBlur = 16 * rankPulse;
-                    ctx.fillText(`${rankObj.name}  ${rankObj.en}`, avCX, scoreY0 + 28);
-                    ctx.shadowBlur = 0;
+                ctx.textAlign = 'center';
+                // 標題列（英中並排小字）
+                ctx.font = 'bold 9px Courier New'; ctx.fillStyle = '#aa8844';
+                ctx.letterSpacing = '3px';
+                ctx.fillText('◈  BATTLE  SCORE  戰績評分  ◈', avCX, scoreY0 + 16);
+                ctx.letterSpacing = '0px';
+
+                // 大分數
+                const scoreShow = Math.floor(score * scoreAnimT);
+                ctx.font = 'bold 38px Courier New';
+                ctx.fillStyle = '#ffe88a';
+                ctx.shadowColor = '#ffaa22';
+                ctx.shadowBlur = elapsed < T_RANK + 700 ? 18 : 8;
+                ctx.fillText(scoreShow.toLocaleString(), avCX, scoreY0 + 56);
+                ctx.shadowBlur = 0;
+
+                // 進度條：到下一軍階
+                if (scoreAnimT >= 1 && nextRank) {
+                    const barX = cardX + 14, barY = scoreY0 + 70, barW2 = cardW - 28, barH2 = 5;
+                    ctx.fillStyle = 'rgba(255,200,80,0.12)';
+                    ctx.fillRect(barX, barY, barW2, barH2);
+                    const pct = Math.max(0, Math.min(1, (score - rankObj.min) / Math.max(1, nextRank.min - rankObj.min)));
+                    const pGr = ctx.createLinearGradient(barX, 0, barX + barW2, 0);
+                    pGr.addColorStop(0, rankObj.color);
+                    pGr.addColorStop(1, nextRank.color);
+                    ctx.fillStyle = pGr;
+                    ctx.fillRect(barX, barY, barW2 * pct, barH2);
+                    ctx.strokeStyle = 'rgba(255,200,80,0.35)'; ctx.lineWidth = 0.5;
+                    ctx.strokeRect(barX, barY, barW2, barH2);
                 }
 
-                // 評分數字
-                ctx.font = 'bold 13px Courier New'; ctx.fillStyle = '#aa8877';
-                ctx.fillText('─  戰績評分  ─', avCX, scoreY0 + 46);
-                const scoreShow = Math.floor(score * scoreAnimT);
-                ctx.font = 'bold 32px Courier New'; ctx.fillStyle = '#ffffff';
-                ctx.shadowColor = '#ffdd44'; ctx.shadowBlur = elapsed < T_RANK + 700 ? 16 : 5;
-                ctx.fillText(scoreShow.toLocaleString(), avCX, scoreY0 + 76); ctx.shadowBlur = 0;
-
-                // 下一軍階提示 + 最佳記錄（同一行）
+                // 當前軍階（左） ↔ 差距（右）
                 if (scoreAnimT >= 1) {
-                    ctx.font = '13px Courier New'; ctx.fillStyle = '#bb9988';
-                    let infoLine = '';
-                    if (nextRank) infoLine = `距 ${nextRank.name} 差 ${Math.max(0, nextRank.min - score)} 分`;
-                    if (isNewBest) {
-                        ctx.fillStyle = '#ffdd44'; ctx.shadowColor = '#ffdd44'; ctx.shadowBlur = 8;
-                        infoLine += (infoLine ? '  |  ' : '') + '🏆 本場最佳！';
-                    } else if (sessionBestScore > score && sessionBestScore > 0) {
-                        infoLine += (infoLine ? '  |  ' : '') + `最高 ${sessionBestScore.toLocaleString()}`;
+                    ctx.textAlign = 'left';
+                    ctx.font = 'bold 11px Courier New'; ctx.fillStyle = rankObj.color;
+                    ctx.fillText(`▸ ${rankObj.name}  ${rankObj.en}`, cardX + 10, scoreY0 + 90);
+                    if (nextRank) {
+                        ctx.textAlign = 'right';
+                        ctx.font = '10px Courier New'; ctx.fillStyle = '#bb9966';
+                        ctx.fillText(`距 ${nextRank.name}  ${Math.max(0, nextRank.min - score)} 分`, cardX + cardW - 10, scoreY0 + 90);
                     }
-                    ctx.fillText(infoLine, avCX, scoreY0 + 92);
-                    ctx.shadowBlur = 0;
+                    // 本場最佳 / 最高紀錄（底部單獨一行）
+                    ctx.textAlign = 'center';
+                    if (isNewBest) {
+                        ctx.font = 'bold 11px Courier New'; ctx.fillStyle = '#ffdd44';
+                        ctx.shadowColor = '#ffdd44'; ctx.shadowBlur = 8;
+                        ctx.fillText('🏆  本 場 最 佳  NEW BEST', avCX, scoreY0 + 108);
+                        ctx.shadowBlur = 0;
+                    } else if (sessionBestScore > score && sessionBestScore > 0) {
+                        ctx.font = '10px Courier New'; ctx.fillStyle = '#88aabb';
+                        ctx.fillText(`本場最高  ${sessionBestScore.toLocaleString()}`, avCX, scoreY0 + 108);
+                    }
                 }
             }
             ctx.globalAlpha=1;
@@ -9165,7 +9536,9 @@ class Game {
             // ══ 軍團模式：在右側面板位置繪製隊伍對比（取代勳章牆） ══
             if (_isSquadMode) {
                 // 集合所有成員（player + allies）
-                const _members = [this.player, ...(this.allyBots || [])];
+                // 使用快照 _squadRoster 確保所有原始隊友都出現（包含已死亡/淡出的）
+                // 若 _squadRoster 存在則用，否則 fallback 到當前 allyBots
+                const _members = [this.player, ...(this._squadRoster || this.allyBots || [])];
                 const _scoreMember = (m) => {
                     const k = m.kills || 0, d = m.deaths || 0;
                     const hs = m.headshotKills || 0;
@@ -9192,9 +9565,9 @@ class Game {
                 const _gradeCol = (g) => ({ S:'#ffdd00', A:'#88ff66', B:'#55aaff', C:'#aa88cc', D:'#888888' })[g];
                 // 軍階表（依個人分數計算）
                 const _RANKS_SQUAD = [
-                    { min:0,    name:'二等兵', en:'PRIVATE II',    color:'#888' },
-                    { min:40,   name:'一等兵', en:'PRIVATE I',     color:'#aaa' },
-                    { min:100,  name:'上等兵', en:'LANCE CPL',     color:'#bbb' },
+                    { min:0,    name:'二等兵', en:'PRIVATE II',    color:'#888888' },
+                    { min:40,   name:'一等兵', en:'PRIVATE I',     color:'#aaaaaa' },
+                    { min:100,  name:'上等兵', en:'LANCE CPL',     color:'#bbbbbb' },
                     { min:200,  name:'下士',   en:'CORPORAL',      color:'#88cc88' },
                     { min:350,  name:'中士',   en:'SERGEANT',      color:'#55bb55' },
                     { min:550,  name:'上士',   en:'STAFF SGT',     color:'#33aa33' },
@@ -9230,18 +9603,18 @@ class Game {
                 ctx.font='bold 10px Courier New'; ctx.fillStyle='#5a7890'; ctx.textAlign='left';
                 const _hdrY = RP_Y + 44;
                 const _colX = {
-                    rating: RP_X + 20, avatar: RP_X + 92, info: RP_X + 130,
-                    kd: RP_X + 290, hs: RP_X + 370,
-                    dmg: RP_X + 440, med: RP_X + RP_W - 160, mvp: RP_X + RP_W - 48,
+                    rating: RP_X + 16, avatar: RP_X + 116, info: RP_X + 150,
+                    kd: RP_X + 296, hs: RP_X + 366,
+                    dmg: RP_X + 446, med: RP_X + RP_W - 186, mvp: RP_X + RP_W - 62,
                 };
-                ctx.fillText('評級', _colX.rating + 28, _hdrY);
+                ctx.fillText('評級', _colX.rating + 30, _hdrY);
                 ctx.textAlign='center';
-                ctx.fillText('角色', _colX.info + 70, _hdrY);
+                ctx.fillText('角色', _colX.info + 72, _hdrY);
                 ctx.fillText('擊殺', _colX.kd + 30, _hdrY);
                 ctx.fillText('爆頭 / 近戰', _colX.hs + 35, _hdrY);
-                ctx.fillText('輸出 / 承傷', _colX.dmg + 70, _hdrY);
-                ctx.fillText('貢獻勳章', _colX.med + 48, _hdrY);
-                ctx.fillText('MVP', _colX.mvp, _hdrY);
+                ctx.fillText('輸出 / 承傷', _colX.dmg + 55, _hdrY);
+                ctx.fillText('貢獻勳章', _colX.med + 38, _hdrY);
+                ctx.fillText('MVP', _colX.mvp + 14, _hdrY);
                 ctx.textAlign='left';
 
                 // 每位成員一卡（壓縮高度以容納 5 張）
@@ -9382,35 +9755,46 @@ class Game {
                     ctx.fillStyle = s.mk > 0 ? '#aaff66' : '#555';
                     ctx.fillText(`🗡 ${s.mk}`, _colX.hs + 35, ry + 58);
 
-                    // ── 輸出 / 承傷（兩條並列的條）──
-                    const dmgW = 150;
+                    // ── 輸出 / 承傷（數字獨占左側欄，條放右側）──
+                    const dmgW = 140;
+                    const numW = 64; // 數字保留區寬度（避免與條重疊）
+                    const barX = _colX.dmg + numW;
+                    const barW = dmgW - numW;
                     ctx.textAlign = 'left';
                     const maxDmg = Math.max(100, ..._scored.map(sc => sc.dmgD));
                     const maxTkn = Math.max(100, ..._scored.map(sc => sc.dmgT));
-                    // 輸出標籤 + 數字 + 條
+                    // 輸出數字
                     ctx.font = 'bold 14px Courier New';
                     ctx.fillStyle = '#ff8844';
                     ctx.fillText(`${s.dmgD >= 1000 ? (s.dmgD/1000).toFixed(1)+'K' : s.dmgD}`, _colX.dmg, ry + 24);
+                    // 輸出標籤（在數字上方小字）
+                    ctx.font = '8px Courier New'; ctx.fillStyle = '#aa6644';
+                    ctx.letterSpacing = '2px';
+                    ctx.fillText('輸出', _colX.dmg, ry + 11);
+                    ctx.letterSpacing = '0px';
+                    // 輸出條
                     ctx.fillStyle = 'rgba(255,136,68,0.15)';
-                    ctx.fillRect(_colX.dmg + 48, ry + 13, dmgW - 48, 7);
-                    const dmgGr = ctx.createLinearGradient(_colX.dmg + 48, 0, _colX.dmg + dmgW, 0);
+                    ctx.fillRect(barX, ry + 16, barW, 7);
+                    const dmgGr = ctx.createLinearGradient(barX, 0, barX + barW, 0);
                     dmgGr.addColorStop(0, '#ff4422'); dmgGr.addColorStop(1, '#ffaa44');
                     ctx.fillStyle = dmgGr;
-                    ctx.fillRect(_colX.dmg + 48, ry + 13, (dmgW - 48) * (s.dmgD / maxDmg), 7);
-                    ctx.font = '8px Courier New'; ctx.fillStyle = '#ff884488';
-                    ctx.fillText('輸出', _colX.dmg + 48, ry + 11);
-                    // 承傷
+                    ctx.fillRect(barX, ry + 16, barW * (s.dmgD / maxDmg), 7);
+                    // 承傷數字
                     ctx.font = 'bold 14px Courier New';
                     ctx.fillStyle = s.dmgT > 500 ? '#ff6666' : '#88aabb';
                     ctx.fillText(`${s.dmgT >= 1000 ? (s.dmgT/1000).toFixed(1)+'K' : s.dmgT}`, _colX.dmg, ry + 52);
+                    // 承傷標籤
+                    ctx.font = '8px Courier New'; ctx.fillStyle = '#557788';
+                    ctx.letterSpacing = '2px';
+                    ctx.fillText('承傷', _colX.dmg, ry + 39);
+                    ctx.letterSpacing = '0px';
+                    // 承傷條
                     ctx.fillStyle = 'rgba(100,150,180,0.15)';
-                    ctx.fillRect(_colX.dmg + 48, ry + 41, dmgW - 48, 7);
-                    const tknGr = ctx.createLinearGradient(_colX.dmg + 48, 0, _colX.dmg + dmgW, 0);
+                    ctx.fillRect(barX, ry + 44, barW, 7);
+                    const tknGr = ctx.createLinearGradient(barX, 0, barX + barW, 0);
                     tknGr.addColorStop(0, '#4488aa'); tknGr.addColorStop(1, '#88ccee');
                     ctx.fillStyle = tknGr;
-                    ctx.fillRect(_colX.dmg + 48, ry + 41, (dmgW - 48) * (s.dmgT / maxTkn), 7);
-                    ctx.font = '8px Courier New'; ctx.fillStyle = '#88aabb88';
-                    ctx.fillText('承傷', _colX.dmg + 48, ry + 39);
+                    ctx.fillRect(barX, ry + 44, barW * (s.dmgT / maxTkn), 7);
                     // 技能使用數
                     ctx.font = '10px Courier New'; ctx.fillStyle = '#cc99ff';
                     ctx.fillText(`⚡ 技能 ×${s.skills}`, _colX.dmg, ry + 68);
@@ -9432,17 +9816,17 @@ class Game {
 
                     // MVP 奢華徽章（眩光+鑲金+旋轉光芒）
                     if (isMvp) {
-                        const mvpX = _colX.mvp + 18, mvpY = ry + _cardH/2;
+                        const mvpX = _colX.mvp + 14, mvpY = ry + _cardH/2;
                         const tP = Date.now() * 0.002;
 
                         ctx.save();
                         ctx.translate(mvpX, mvpY);
 
-                        // 層 1：外層放射光芒（12 束旋轉）
+                        // 層 1：外層放射光芒（12 束旋轉）— 長度收斂避免超出面板邊
                         const rayCount = 12;
                         for (let ri2 = 0; ri2 < rayCount; ri2++) {
                             const ang = tP + (ri2 / rayCount) * Math.PI * 2;
-                            const len = 28 + (ri2 % 2 === 0 ? 6 : 0);
+                            const len = 22 + (ri2 % 2 === 0 ? 4 : 0);
                             const grd = ctx.createLinearGradient(0, 0, Math.cos(ang) * len, Math.sin(ang) * len);
                             grd.addColorStop(0, 'rgba(255,220,0,0.85)');
                             grd.addColorStop(0.6, 'rgba(255,180,0,0.4)');
@@ -9450,37 +9834,37 @@ class Game {
                             ctx.strokeStyle = grd;
                             ctx.lineWidth = ri2 % 2 === 0 ? 2.5 : 1.2;
                             ctx.beginPath();
-                            ctx.moveTo(Math.cos(ang) * 18, Math.sin(ang) * 18);
+                            ctx.moveTo(Math.cos(ang) * 16, Math.sin(ang) * 16);
                             ctx.lineTo(Math.cos(ang) * len, Math.sin(ang) * len);
                             ctx.stroke();
                         }
 
                         // 層 2：徽章底座（3D 金屬球體）
-                        const bgGr = ctx.createRadialGradient(-4, -4, 2, 0, 0, 22);
+                        const bgGr = ctx.createRadialGradient(-4, -4, 2, 0, 0, 18);
                         bgGr.addColorStop(0, '#fff8c0');
                         bgGr.addColorStop(0.3, '#ffee44');
                         bgGr.addColorStop(0.7, '#cc8800');
                         bgGr.addColorStop(1, '#664400');
                         ctx.fillStyle = bgGr;
-                        ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI*2); ctx.fill();
+                        ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI*2); ctx.fill();
 
                         // 層 3：內圈金邊（脈動）
                         const pulse = 1 + Math.sin(tP * 3) * 0.08;
-                        ctx.shadowColor = '#ffee00'; ctx.shadowBlur = 18 * pulse;
+                        ctx.shadowColor = '#ffee00'; ctx.shadowBlur = 14 * pulse;
                         ctx.strokeStyle = '#fff3a0';
-                        ctx.lineWidth = 2.5;
-                        ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI*2); ctx.stroke();
+                        ctx.lineWidth = 2;
+                        ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.stroke();
                         ctx.shadowBlur = 0;
 
                         // 層 4：外圈鑲嵌
                         ctx.strokeStyle = '#996600';
                         ctx.lineWidth = 1;
-                        ctx.beginPath(); ctx.arc(0, 0, 23, 0, Math.PI*2); ctx.stroke();
+                        ctx.beginPath(); ctx.arc(0, 0, 19, 0, Math.PI*2); ctx.stroke();
 
                         // 層 5：內部裝飾圓點（鑽石般的反光）
                         for (let sp = 0; sp < 8; sp++) {
                             const spa = (sp / 8) * Math.PI * 2 + tP * 0.5;
-                            const sx = Math.cos(spa) * 14, sy = Math.sin(spa) * 14;
+                            const sx = Math.cos(spa) * 11, sy = Math.sin(spa) * 11;
                             ctx.fillStyle = '#fff8d0';
                             ctx.beginPath(); ctx.arc(sx, sy, 0.8, 0, Math.PI*2); ctx.fill();
                         }
@@ -9490,32 +9874,32 @@ class Game {
                         ctx.rotate(Math.sin(tP * 0.8) * 0.12);
                         // 星形陰影底
                         ctx.fillStyle = '#664400';
-                        ctx.font = 'bold 26px Courier New';
+                        ctx.font = 'bold 22px Courier New';
                         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
                         ctx.fillText('★', 1, 1);
                         // 主星
-                        const starGr = ctx.createLinearGradient(0, -14, 0, 14);
+                        const starGr = ctx.createLinearGradient(0, -12, 0, 12);
                         starGr.addColorStop(0, '#ffffff');
                         starGr.addColorStop(0.5, '#ffee44');
                         starGr.addColorStop(1, '#cc7700');
                         ctx.fillStyle = starGr;
-                        ctx.shadowColor = '#fff'; ctx.shadowBlur = 8;
+                        ctx.shadowColor = '#fff'; ctx.shadowBlur = 6;
                         ctx.fillText('★', 0, 0);
                         ctx.restore();
 
                         // 層 7：MVP 文字（發光）
-                        ctx.font = 'bold 11px Courier New';
+                        ctx.font = 'bold 10px Courier New';
                         ctx.fillStyle = '#fff3a0';
                         ctx.textAlign = 'center';
-                        ctx.shadowColor = '#ff9900'; ctx.shadowBlur = 8;
-                        ctx.fillText('MVP', 0, 22);
+                        ctx.shadowColor = '#ff9900'; ctx.shadowBlur = 6;
+                        ctx.fillText('MVP', 0, 18);
                         ctx.shadowBlur = 0;
 
                         // 層 8：高光點（鏡面反射）
                         ctx.fillStyle = 'rgba(255,255,255,0.75)';
-                        ctx.beginPath(); ctx.ellipse(-8, -10, 6, 3, -0.5, 0, Math.PI*2); ctx.fill();
+                        ctx.beginPath(); ctx.ellipse(-6, -8, 5, 2.5, -0.5, 0, Math.PI*2); ctx.fill();
                         ctx.fillStyle = 'rgba(255,255,255,0.35)';
-                        ctx.beginPath(); ctx.arc(7, 8, 2.5, 0, Math.PI*2); ctx.fill();
+                        ctx.beginPath(); ctx.arc(6, 6, 2, 0, Math.PI*2); ctx.fill();
 
                         ctx.restore();
                         ctx.textBaseline = 'alphabetic';
@@ -9531,7 +9915,7 @@ class Game {
 
             if (!_isSquadMode) {
             // ── 大數據橫幅（勳章格下方，僅單人模式）──
-            var bannerY = rowY0 + halfN * rowH + 28;
+            var bannerY = rowY0 + halfN * rowH + 24;
             var bannerA = fi(T_MED0 + N * T_MSTEP + 100, 500);
             if (bannerA > 0) {
                 ctx.globalAlpha = ra * bannerA;
@@ -9547,43 +9931,75 @@ class Game {
                 ctx.beginPath(); ctx.moveTo(RP_X + 10, bannerY + 4); ctx.lineTo(RP_X + RP_W - 10, bannerY + 4); ctx.stroke();
 
                 ctx.font = 'bold 14px Courier New'; ctx.fillStyle = '#7799bb'; ctx.textAlign = 'center';
-                ctx.fillText('── 作戰數據總覽 ──', RP_X + RP_W / 2, bannerY + 18);
+                ctx.fillText('──  作戰數據總覽  COMBAT  STATS  ──', RP_X + RP_W / 2, bannerY + 18);
 
-                // 4個大數字框
+                // 主要：4 個大數字框
                 const statBoxes = [
-                    { label:'擊殺數', val: killsFinal+'', color:'#ff6655' },
-                    { label:'輸出傷害', val: dmgDealt >= 1000 ? (dmgDealt/1000).toFixed(1)+'K' : dmgDealt+'', color:'#ffaa44' },
-                    { label:'生存時間', val: `${Math.floor(secFinal/60)}:${String(secFinal%60).padStart(2,'0')}`, color:'#55ddff' },
-                    { label:'行進距離', val: distFinal>=1000?(distFinal/1000).toFixed(1)+'KM':distFinal+'M', color:'#88ff88' },
+                    { label:'擊殺數 KILLS',    val: killsFinal+'', color:'#ff6655', icon:'💀' },
+                    { label:'輸出傷害 DMG',    val: dmgDealt >= 1000 ? (dmgDealt/1000).toFixed(1)+'K' : dmgDealt+'', color:'#ffaa44', icon:'💥' },
+                    { label:'生存時間 TIME',   val: `${Math.floor(secFinal/60)}:${String(secFinal%60).padStart(2,'0')}`, color:'#55ddff', icon:'⏱' },
+                    { label:'行進距離 DIST',   val: distFinal>=1000?(distFinal/1000).toFixed(1)+'KM':distFinal+'M', color:'#88ff88', icon:'🗺' },
                 ];
                 const sbW = Math.floor((RP_W - 20) / 4);
+                const sbH = 94;
                 statBoxes.forEach((sb, si) => {
                     const sbX = RP_X + 5 + si * sbW;
                     const sbY = bannerY + 26;
                     ctx.fillStyle = 'rgba(12,20,38,0.9)';
-                    ctx.fillRect(sbX + 2, sbY, sbW - 4, 84);
-                    ctx.strokeStyle = sb.color + '55'; ctx.lineWidth = 1.5;
-                    ctx.strokeRect(sbX + 2, sbY, sbW - 4, 84);
+                    ctx.fillRect(sbX + 2, sbY, sbW - 4, sbH);
+                    ctx.strokeStyle = sb.color + '66'; ctx.lineWidth = 1.5;
+                    ctx.strokeRect(sbX + 2, sbY, sbW - 4, sbH);
                     // 頂部彩線
-                    ctx.fillStyle = sb.color; ctx.globalAlpha = ra * bannerA * 0.7;
+                    ctx.fillStyle = sb.color; ctx.globalAlpha = ra * bannerA * 0.75;
                     ctx.fillRect(sbX + 2, sbY, sbW - 4, 3);
+                    ctx.globalAlpha = ra * bannerA;
+                    // icon（左上角小圖示）
+                    ctx.font = '13px sans-serif'; ctx.textAlign = 'left';
+                    ctx.globalAlpha = ra * bannerA * 0.5;
+                    ctx.fillText(sb.icon, sbX + 8, sbY + 18);
                     ctx.globalAlpha = ra * bannerA;
                     // 大數字
                     ctx.font = 'bold 36px Courier New'; ctx.textAlign = 'center';
                     ctx.fillStyle = sb.color;
                     ctx.shadowColor = sb.color; ctx.shadowBlur = 12;
-                    ctx.fillText(sb.val, sbX + sbW / 2, sbY + 52); ctx.shadowBlur = 0;
+                    ctx.fillText(sb.val, sbX + sbW / 2, sbY + 54); ctx.shadowBlur = 0;
                     // 標籤
-                    ctx.font = 'bold 14px Courier New'; ctx.fillStyle = '#99aabb';
-                    ctx.fillText(sb.label, sbX + sbW / 2, sbY + 72);
+                    ctx.font = 'bold 10px Courier New'; ctx.fillStyle = '#99aabb';
+                    ctx.letterSpacing = '1px';
+                    ctx.fillText(sb.label, sbX + sbW / 2, sbY + 78);
+                    ctx.letterSpacing = '0px';
                 });
 
-                // 模式標籤（如果是軍團模式）
-                if (this.mode === 'squad') {
-                    ctx.font = 'bold 12px Courier New'; ctx.fillStyle = '#66ccff';
-                    ctx.textAlign = 'right'; ctx.shadowColor = '#44aaff'; ctx.shadowBlur = 6;
-                    ctx.fillText('🔰 軍團作戰模式', RP_X + RP_W - 12, bannerY + 116); ctx.shadowBlur = 0;
-                }
+                // 次要：4 個小型指標（填滿 banner 底部空間）
+                const miniRow = [
+                    { lbl: '爆頭', val: headshots+'',            sub: (killsFinal>0?Math.round(headshots*100/killsFinal):0)+'%', col:'#ffdd44' },
+                    { lbl: '連殺', val: '×'+maxStreak,           sub: 'MAX COMBO', col:'#ff8844' },
+                    { lbl: '命中率', val: hitRate+'%',            sub: shotsFired+' 發',    col:'#66ccff' },
+                    { lbl: '最長狙殺', val: (longestKD>=1000?(longestKD/1000).toFixed(1)+'KM':longestKD+'M'), sub:'LONGEST', col:'#aa88ff' },
+                ];
+                const mY = bannerY + 26 + sbH + 6;
+                const mH = 32;
+                miniRow.forEach((m, mi) => {
+                    const mX = RP_X + 5 + mi * sbW;
+                    ctx.fillStyle = 'rgba(8,14,24,0.85)';
+                    ctx.fillRect(mX + 2, mY, sbW - 4, mH);
+                    ctx.strokeStyle = m.col + '44'; ctx.lineWidth = 1;
+                    ctx.strokeRect(mX + 2, mY, sbW - 4, mH);
+                    // 左側色條
+                    ctx.fillStyle = m.col;
+                    ctx.fillRect(mX + 2, mY, 2, mH);
+                    // 左側：label + sub
+                    ctx.textAlign = 'left';
+                    ctx.font = 'bold 10px Courier New'; ctx.fillStyle = '#99aabb';
+                    ctx.fillText(m.lbl, mX + 10, mY + 14);
+                    ctx.font = '8px Courier New'; ctx.fillStyle = '#556677';
+                    ctx.fillText(m.sub, mX + 10, mY + 26);
+                    // 右側：val
+                    ctx.textAlign = 'right';
+                    ctx.font = 'bold 16px Courier New';
+                    ctx.fillStyle = m.col;
+                    ctx.fillText(m.val, mX + sbW - 10, mY + 22);
+                });
                 ctx.textAlign = 'left';
             }
             } // end !_isSquadMode banner
@@ -9937,10 +10353,10 @@ canvas.addEventListener('mousemove', e => {
     // 角色選擇介面 hover
     if (menuState === 'main' && !game) {
         // 角色卡片 hover（整合到首頁）
-        const cardW = 150, cardH = 350, cardGap = 5;
+        const cardW = 150, cardH = 325, cardGap = 5;
         const totalW = CHAR_ROSTER.length * cardW + (CHAR_ROSTER.length - 1) * cardGap;
         const startX = Math.floor(GW / 2 - totalW / 2);
-        const cardY  = 114;
+        const cardY  = 140;
         menuHoverChar = -1;
         CHAR_ROSTER.forEach((ch, i) => {
             const cx2 = startX + i * (cardW + cardGap);
@@ -9950,7 +10366,7 @@ canvas.addEventListener('mousemove', e => {
             }
         });
         // Squad button hover（動態計算，與繪製及點選保持同步）
-        const _hcardY = 135, _hcardH = 350;
+        const _hcardY = 160, _hcardH = 325;
         const _drumY = _hcardY + _hcardH + 18;   // 滾輪 Y
         const _drumH = 104;
         const _drumW = 520;
@@ -11140,10 +11556,10 @@ function drawMenu() {
     if (menuState === 'main') {
 
         // ══ 8張角色卡片 ══
-        const cardW = 150, cardH = 350, cardGap = 5;
+        const cardW = 150, cardH = 325, cardGap = 5;
         const totalW = CHAR_ROSTER.length * cardW + (CHAR_ROSTER.length - 1) * cardGap;
         const startX2 = Math.floor(CW / 2 - totalW / 2);
-        const cardY2 = 135;
+        const cardY2 = 160;
 
         // 定位標籤（對應6個角色）
         const roleTags  = ['均衡突擊','重裝防衛','幽靈刺客','急速先鋒','爆破工兵','近戰衛士','影幽特工','空襲指揮'];
@@ -11846,15 +12262,6 @@ function drawMenu() {
             sublabel: deploySub,
         });
 
-        // ── CONTROLS 按鈕 ──
-        const ctrlY = deployY + 64;
-        drawTechButton({
-            x: CW/2 - 100, y: ctrlY, w: 200, h: 30,
-            hover: false, variant: 'ctrl',
-            glowColor: '#5a7890',
-            label: 'CONTROLS',
-        });
-
     } else if (menuState === 'instructions') {
         ctx.fillStyle = 'rgba(0,0,0,0.65)';
         ctx.fillRect(GW / 2 - 320, 230, 640, 460);
@@ -11941,6 +12348,19 @@ function drawMenu() {
     ctx.font = 'bold 12px Courier New'; ctx.textAlign = 'center';
     ctx.fillText(document.fullscreenElement ? '✕ 結束全螢幕' : '⛶ 全螢幕 Tab', fsBtnX + fsBtnW/2, fsBtnY + 20);
 
+    // ── 說明按鈕（全螢幕左側，僅主選單顯示）──
+    if (menuState === 'main') {
+        const helpBtnX = CW - 230, helpBtnY = 8, helpBtnW = 80, helpBtnH = 30;
+        const helpHov = menuMouseX >= helpBtnX && menuMouseX <= helpBtnX + helpBtnW && menuMouseY >= helpBtnY && menuMouseY <= helpBtnY + helpBtnH;
+        ctx.fillStyle = helpHov ? 'rgba(20,50,70,0.95)' : 'rgba(10,24,38,0.85)';
+        ctx.fillRect(helpBtnX, helpBtnY, helpBtnW, helpBtnH);
+        ctx.strokeStyle = helpHov ? '#55aacc' : '#1a3a4a'; ctx.lineWidth = 1;
+        ctx.strokeRect(helpBtnX, helpBtnY, helpBtnW, helpBtnH);
+        ctx.fillStyle = helpHov ? '#ffffff' : '#6699aa';
+        ctx.font = 'bold 12px Courier New'; ctx.textAlign = 'center';
+        ctx.fillText('? 說明', helpBtnX + helpBtnW/2, helpBtnY + 20);
+    }
+
     // 自訂游標（最後畫，永遠在最上層）
     drawMenuCursor(menuMouseX, menuMouseY);
 }
@@ -12019,7 +12439,7 @@ canvas.addEventListener('click', e => {
     if (game && game.state === 'playing' && game.shopOpen && game._shopPanelRect) {
         const sp = game._shopPanelRect;
         const itemIdx = Math.floor((my - sp.y) / sp.itemH);
-        if (itemIdx >= 0 && itemIdx < sp.count && mx >= sp.x && mx <= sp.x + 430) {
+        if (itemIdx >= 0 && itemIdx < sp.count && mx >= sp.x && mx <= sp.x + (sp.w || 430)) {
             const item = game._shopItems[itemIdx];
             const p = game.player;
             // 技能已解鎖不再重複購買
@@ -12059,10 +12479,10 @@ canvas.addEventListener('click', e => {
         const cxM = GW / 2;
         if (menuState === 'main') {
             // ── 角色卡片點選（與繪製同步的尺寸：8角色 150×350）──
-            const cardW2 = 150, cardH2 = 350, cardGap2 = 5;
+            const cardW2 = 150, cardH2 = 325, cardGap2 = 5;
             const totalW2 = CHAR_ROSTER.length * cardW2 + (CHAR_ROSTER.length - 1) * cardGap2;
             const startX3 = Math.floor(cxM - totalW2 / 2);
-            const cardY3 = 135;
+            const cardY3 = 160;
             CHAR_ROSTER.forEach((ch, i) => {
                 const cx3 = startX3 + i * (cardW2 + cardGap2);
                 if (mx >= cx3 && mx <= cx3 + cardW2 && my >= cardY3 && my <= cardY3 + cardH2) {
@@ -12102,9 +12522,9 @@ canvas.addEventListener('click', e => {
                 const mode = menuSelectedMode === 1 ? 'squad' : 'survival';
                 game = new Game('medium', mode, menuSelectedChar);
             }
-            // CONTROLS 按鈕
-            const ctrlY2 = deployY + 64;
-            if (mx >= cxM - 100 && mx <= cxM + 100 && my >= ctrlY2 && my <= ctrlY2 + 30) {
+            // 右上角「說明」按鈕（同 fullscreen 右側）
+            const helpBtnX = GW - 230, helpBtnY = 8, helpBtnW = 80, helpBtnH = 30;
+            if (mx >= helpBtnX && mx <= helpBtnX + helpBtnW && my >= helpBtnY && my <= helpBtnY + helpBtnH) {
                 menuState = 'instructions';
             }
         } else if (menuState === 'instructions') {

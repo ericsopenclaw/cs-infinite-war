@@ -11579,10 +11579,10 @@ function drawMenu() {
         let _tv = 0;
         if (_normX < 0.5 - _halfDead) {
             const t = (0.5 - _halfDead - _normX) / (0.5 - _halfDead);
-            _tv = -Math.min(1, t) * 0.06;
+            _tv = -Math.min(1, t) * 0.14;
         } else if (_normX > 0.5 + _halfDead) {
             const t = (_normX - 0.5 - _halfDead) / (0.5 - _halfDead);
-            _tv = Math.min(1, t) * 0.06;
+            _tv = Math.min(1, t) * 0.14;
         }
         carouselTargetVel = _tv;
         carouselVelocity += (carouselTargetVel - carouselVelocity) * 0.10;

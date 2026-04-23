@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <title>2D 絕對武力</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body { background: #000; display: flex; justify-content: center; align-items: center;
@@ -12540,6 +12543,128 @@ function drawMenu() {
         ctx.fillText('◈  滑鼠滾輪切換  ◈', CW/2, drumY - 6);
 
         ctx.restore();
+
+        // ══════════════════════════════════════════════════════════
+        // ═══  HUD Overlay：軍事科技風格升級  ═══
+        // ══════════════════════════════════════════════════════════
+        {
+            const _hudC = soloActive ? '#44ff88' : '#55aaff';
+            const _hudDim = soloActive ? '#2a6a44' : '#335a88';
+
+            // ── 四角 HUD 括號 ──
+            const _brLen = 18, _brPad = 8;
+            ctx.save();
+            ctx.strokeStyle = _hudC;
+            ctx.lineWidth = 2;
+            ctx.shadowColor = _hudC;
+            ctx.shadowBlur = 6;
+            const _bx1 = drumX - _brPad, _bx2 = drumX + drumW + _brPad;
+            const _by1 = drumY - _brPad, _by2 = drumY + drumH + _brPad;
+            ctx.beginPath(); ctx.moveTo(_bx1, _by1 + _brLen); ctx.lineTo(_bx1, _by1); ctx.lineTo(_bx1 + _brLen, _by1); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(_bx2 - _brLen, _by1); ctx.lineTo(_bx2, _by1); ctx.lineTo(_bx2, _by1 + _brLen); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(_bx1, _by2 - _brLen); ctx.lineTo(_bx1, _by2); ctx.lineTo(_bx1 + _brLen, _by2); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(_bx2 - _brLen, _by2); ctx.lineTo(_bx2, _by2); ctx.lineTo(_bx2, _by2 - _brLen); ctx.stroke();
+            ctx.restore();
+
+            // ── 左資訊欄（BTL.TYPE） ──
+            const _chipW = 78, _chipY = drumY + 4, _chipH = drumH - 8;
+            const _lX = drumX - _chipW - 12;
+            ctx.save();
+            ctx.fillStyle = 'rgba(2,14,10,0.70)';
+            ctx.fillRect(_lX, _chipY, _chipW, _chipH);
+            ctx.strokeStyle = _hudC + '66'; ctx.lineWidth = 1;
+            ctx.strokeRect(_lX, _chipY, _chipW, _chipH);
+            // 頂部小色帶
+            ctx.fillStyle = _hudC + '44'; ctx.fillRect(_lX, _chipY, _chipW, 2);
+            ctx.textAlign = 'center';
+            ctx.fillStyle = _hudC + 'bb';
+            ctx.font = 'bold 9px "Share Tech Mono", "Courier New", monospace';
+            ctx.fillText('BTL.TYPE', _lX + _chipW/2, _chipY + 14);
+            ctx.fillStyle = _hudC;
+            ctx.shadowColor = _hudC; ctx.shadowBlur = 8;
+            ctx.font = 'bold 26px "Orbitron", "Courier New", sans-serif';
+            ctx.fillText(onIdx === 0 ? '01' : '02', _lX + _chipW/2, _chipY + 44);
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = _hudC + '66';
+            ctx.font = '10px "Share Tech Mono", "Courier New", monospace';
+            ctx.fillText('/ 02', _lX + _chipW/2, _chipY + 60);
+            ctx.fillStyle = _hudC + 'dd';
+            ctx.font = 'bold 8px "Share Tech Mono", "Courier New", monospace';
+            ctx.fillText('[ ACTIVE ]', _lX + _chipW/2, _chipY + 82);
+            ctx.restore();
+
+            // ── 右資訊欄（SIG / COORD） ──
+            const _rX = drumX + drumW + 12;
+            ctx.save();
+            ctx.fillStyle = 'rgba(2,14,10,0.70)';
+            ctx.fillRect(_rX, _chipY, _chipW, _chipH);
+            ctx.strokeStyle = _hudC + '66'; ctx.lineWidth = 1;
+            ctx.strokeRect(_rX, _chipY, _chipW, _chipH);
+            ctx.fillStyle = _hudC + '44'; ctx.fillRect(_rX, _chipY, _chipW, 2);
+            ctx.textAlign = 'center';
+            ctx.fillStyle = _hudC + 'bb';
+            ctx.font = 'bold 9px "Share Tech Mono", "Courier New", monospace';
+            ctx.fillText('SIG', _rX + _chipW/2, _chipY + 14);
+            // LED 閃爍
+            const _ledG = 0.5 + 0.5 * Math.sin(menuFrame * 0.12);
+            ctx.fillStyle = _hudC;
+            ctx.shadowColor = _hudC; ctx.shadowBlur = 6 + _ledG * 8;
+            ctx.beginPath(); ctx.arc(_rX + _chipW/2, _chipY + 30, 4, 0, Math.PI*2); ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = _hudC;
+            ctx.font = 'bold 12px "Orbitron", "Courier New", sans-serif';
+            ctx.fillText('LOCKED', _rX + _chipW/2, _chipY + 52);
+            ctx.fillStyle = _hudC + '77';
+            ctx.font = '8px "Share Tech Mono", "Courier New", monospace';
+            ctx.fillText('COORD.OK', _rX + _chipW/2, _chipY + 68);
+            ctx.fillStyle = _hudC + 'aa';
+            const _tick = (menuFrame % 10000).toString().padStart(4, '0');
+            ctx.fillText('T-' + _tick, _rX + _chipW/2, _chipY + 82);
+            ctx.restore();
+
+            // ── 頂部警戒掃光（紅色週期一次） ──
+            const _warnPhase = (menuFrame % 240) / 240;
+            if (_warnPhase < 0.25) {
+                const _wa = Math.sin(_warnPhase * Math.PI / 0.25) * 0.35;
+                ctx.save();
+                ctx.globalAlpha = _wa;
+                const _wg = ctx.createLinearGradient(drumX, 0, drumX + drumW, 0);
+                _wg.addColorStop(0,   'rgba(255,60,30,0)');
+                _wg.addColorStop(0.5, 'rgba(255,60,30,0.8)');
+                _wg.addColorStop(1,   'rgba(255,60,30,0)');
+                ctx.fillStyle = _wg;
+                ctx.fillRect(drumX, drumY - 3, drumW, 1.5);
+                ctx.restore();
+            }
+
+            // ── 底部資料滾動條 ──
+            const _sY = drumY + drumH + 8, _sH = 14;
+            ctx.save();
+            ctx.fillStyle = 'rgba(2,14,10,0.55)';
+            ctx.fillRect(drumX, _sY, drumW, _sH);
+            ctx.strokeStyle = _hudC + '44'; ctx.lineWidth = 1;
+            ctx.strokeRect(drumX, _sY, drumW, _sH);
+            // 掃光
+            ctx.save();
+            ctx.beginPath(); ctx.rect(drumX, _sY, drumW, _sH); ctx.clip();
+            const _scX = drumX + ((menuFrame * 2.5) % (drumW + 140)) - 70;
+            const _sg = ctx.createLinearGradient(_scX - 50, 0, _scX + 50, 0);
+            _sg.addColorStop(0,   'rgba(0,255,136,0)');
+            _sg.addColorStop(0.5, _hudC + '44');
+            _sg.addColorStop(1,   'rgba(0,255,136,0)');
+            ctx.fillStyle = _sg;
+            ctx.fillRect(drumX, _sY, drumW, _sH);
+            ctx.restore();
+            // 文字
+            ctx.fillStyle = _hudC + 'cc';
+            ctx.font = 'bold 9px "Share Tech Mono", "Courier New", monospace';
+            ctx.textAlign = 'left';
+            const _sqd = onIdx === 0 ? '1' : '5';
+            const _opN = sc3.name;
+            const _dataTxt = `SQD:${_sqd}  │  OP:${_opN}  │  COM:ENC-2048  │  LAT:24.38N  LNG:104.92E  │  ETA:IMM  │  CLR:GO  │  READY`;
+            ctx.fillText(_dataTxt, drumX + 8, _sY + 10);
+            ctx.restore();
+        }
 
         this._modeSegRect = { x: drumX, y: drumY, w: drumW, h: drumH, halfW: drumW/2 };
 

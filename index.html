@@ -10353,6 +10353,7 @@ let carouselLockT     = 1.0;  // 鎖定動畫進度：1=緊鎖、0=完全鬆開
 let carouselLastCenter = 0;   // 上一幀中央索引（偵測通過 → 音效）
 let carouselSnapFlash  = 0;   // snap 完成的閃光計時（0~1 fade）
 let carouselSnapParticles = []; // snap 觸發的粒子 { x,y,vx,vy,life }
+let carouselSeekTarget = null;  // 點擊側邊卡觸發的 seek 目標（浮點卡位；null = 未啟動）
 
 // ── HTML 游標元素（畫面最上層，不受 canvas 狀態影響）──
 const htmlCursor = document.getElementById('htmlCursor');
@@ -11573,30 +11574,45 @@ function drawMenu() {
         const N           = CHAR_ROSTER.length;
         const roleTags    = ['均衡突擊','重裝防衛','幽靈刺客','急速先鋒','爆破工兵','近戰衛士','影幽特工','空襲指揮'];
 
-        // ── A. 輸入：滑鼠邊緣 → 目標速度 ──
-        const _normX    = menuMouseX / CW;
-        const _halfDead = 0.30; // 中央 ±30%（共 60%）為靜止區
-        let _tv = 0;
-        if (_normX < 0.5 - _halfDead) {
-            const t = (0.5 - _halfDead - _normX) / (0.5 - _halfDead);
-            _tv = -Math.min(1, t) * 0.14;
-        } else if (_normX > 0.5 + _halfDead) {
-            const t = (_normX - 0.5 - _halfDead) / (0.5 - _halfDead);
-            _tv = Math.min(1, t) * 0.14;
-        }
-        carouselTargetVel = _tv;
-        carouselVelocity += (carouselTargetVel - carouselVelocity) * 0.10;
+        // ── A. 輸入：seek（點擊觸發）優先，否則滑鼠邊緣 → 目標速度 ──
+        let _isEdge = false;
+        if (carouselSeekTarget !== null) {
+            // 點擊 seek：指數 lerp 朝目標收斂（無超調），忽略邊緣輸入
+            let _seekDelta = carouselSeekTarget - carouselOffset;
+            if (_seekDelta >  N / 2) _seekDelta -= N;
+            if (_seekDelta < -N / 2) _seekDelta += N;
+            carouselVelocity  = _seekDelta * 0.22; // 此 velocity 會在下方統一被加到 offset
+            carouselTargetVel = 0;
+            if (Math.abs(_seekDelta) < 0.015) {
+                carouselVelocity   = 0;
+                carouselOffset     = ((carouselSeekTarget % N) + N) % N;
+                carouselSeekTarget = null;
+            }
+        } else {
+            const _normX    = menuMouseX / CW;
+            const _halfDead = 0.30; // 中央 ±30%（共 60%）為靜止區
+            let _tv = 0;
+            if (_normX < 0.5 - _halfDead) {
+                const t = (0.5 - _halfDead - _normX) / (0.5 - _halfDead);
+                _tv = -Math.min(1, t) * 0.14;
+            } else if (_normX > 0.5 + _halfDead) {
+                const t = (_normX - 0.5 - _halfDead) / (0.5 - _halfDead);
+                _tv = Math.min(1, t) * 0.14;
+            }
+            carouselTargetVel = _tv;
+            carouselVelocity += (carouselTargetVel - carouselVelocity) * 0.10;
 
-        // 非邊緣輸入：彈性拉回最近整數位置（snap）
-        const _isEdge = Math.abs(carouselTargetVel) > 0.001;
-        if (!_isEdge) {
-            const _nearest = Math.round(carouselOffset);
-            const _delta   = _nearest - carouselOffset;
-            carouselVelocity += _delta * 0.15;
-            carouselVelocity *= 0.82;
-            if (Math.abs(_delta) < 0.01 && Math.abs(carouselVelocity) < 0.003) {
-                carouselOffset   = _nearest;
-                carouselVelocity = 0;
+            // 非邊緣輸入：彈性拉回最近整數位置（snap）
+            _isEdge = Math.abs(carouselTargetVel) > 0.001;
+            if (!_isEdge) {
+                const _nearest = Math.round(carouselOffset);
+                const _delta   = _nearest - carouselOffset;
+                carouselVelocity += _delta * 0.15;
+                carouselVelocity *= 0.82;
+                if (Math.abs(_delta) < 0.01 && Math.abs(carouselVelocity) < 0.003) {
+                    carouselOffset   = _nearest;
+                    carouselVelocity = 0;
+                }
             }
         }
 
@@ -11798,7 +11814,7 @@ function drawMenu() {
             ctx.restore();
         }
 
-        // ── D. 中央鎖定特效（旋轉環 + 角括號 + 脈動邊框 + 閃光 + 粒子） ──
+        // ── D. 中央鎖定特效（角括號 + 脈動邊框 + 閃光 + 粒子） ──
         const _cenX = CW / 2, _cenY = cardY2 + centerCardH / 2;
         const _ch0  = CHAR_ROSTER[_centerIdx];
         const _accent = _ch0.accentColor;
@@ -11806,19 +11822,6 @@ function drawMenu() {
         const _rx = centerCardW / 2 + 10, _ry = centerCardH / 2 + 10;
         const _brLen = 28;
         const _brOut = (1 - _lockT) * 18 + (1 - _lockT) * Math.sin(menuFrame * 0.35) * 2;
-
-        // 旋轉虛線外環
-        ctx.save();
-        ctx.globalAlpha = 0.18 + 0.45 * _lockT;
-        ctx.strokeStyle = _accent; ctx.lineWidth = 1.5;
-        ctx.setLineDash([6, 8]);
-        ctx.lineDashOffset = -menuFrame * 0.3 * _lockT;
-        ctx.translate(_cenX, _cenY);
-        ctx.beginPath();
-        ctx.ellipse(0, 0, _rx + 10, _ry + 10, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
 
         // 脈動發光邊框
         const _pulseRate = 0.06 + (1 - _lockT) * 0.15;
@@ -12886,9 +12889,21 @@ canvas.addEventListener('click', e => {
     if (!game || game.state !== 'playing') {
         const cxM = GW / 2;
         if (menuState === 'main') {
-            // 角色由輪播中央自動選中，無需點擊卡片
             // 新 layout：cardY3=112, cardH2=430
             const cardY3 = 112, cardH2 = 430;
+            // ── 點擊側邊卡 → 快速 seek 到中央 ──
+            if (my >= cardY3 && my <= cardY3 + cardH2) {
+                const _cardPitchClick = 190;
+                const _N_click = CHAR_ROSTER.length;
+                const _fracClick = carouselOffset - Math.round(carouselOffset);
+                const _slotClick = Math.round((mx - cxM) / _cardPitchClick + _fracClick);
+                if (_slotClick !== 0 && Math.abs(_slotClick) <= 3) {
+                    carouselSeekTarget = Math.round(carouselOffset) + _slotClick;
+                    if (audioEnabled && SFX.carouselScrape) SFX.carouselScrape();
+                    return;
+                }
+                // _slotClick === 0（中央卡）：不做事，讓後續 drum 等 handler 處理
+            }
             const drumW = 520, drumH = 104;
             const drumX = cxM - drumW/2, drumY = cardY3 + cardH2 + 18; // =560
             if (mx >= drumX && mx <= drumX + drumW && my >= drumY && my <= drumY + drumH) {

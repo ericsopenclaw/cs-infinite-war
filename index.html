@@ -12666,7 +12666,7 @@ function drawMenu() {
             ctx.restore();
         }
 
-        this._modeSegRect = { x: drumX, y: drumY, w: drumW, h: drumH, halfW: drumW/2 };
+        // (舊的 this._modeSegRect 已移除：該屬性從未被讀取，且 drawMenu 並非 method，this 為 undefined)
 
         // DEPLOY 按鈕已移除（點擊滾輪中央 = 出發作戰）
 

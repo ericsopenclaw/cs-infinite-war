@@ -10371,36 +10371,22 @@ canvas.addEventListener('mousemove', e => {
     menuMouseY = (e.clientY - rect.top)  * (GH / rect.height);
     // 角色選擇介面 hover
     if (menuState === 'main' && !game) {
-        // 角色卡片 hover（整合到首頁）
-        const cardW = 150, cardH = 325, cardGap = 5;
-        const totalW = CHAR_ROSTER.length * cardW + (CHAR_ROSTER.length - 1) * cardGap;
-        const startX = Math.floor(GW / 2 - totalW / 2);
-        const cardY  = 140;
-        menuHoverChar = -1;
-        CHAR_ROSTER.forEach((ch, i) => {
-            const cx2 = startX + i * (cardW + cardGap);
-            if (menuMouseX >= cx2 && menuMouseX <= cx2 + cardW &&
-                menuMouseY >= cardY && menuMouseY <= cardY + cardH) {
-                menuHoverChar = i;
-            }
-        });
-        // Squad button hover（動態計算，與繪製及點選保持同步）
-        const _hcardY = 160, _hcardH = 325;
-        const _drumY = _hcardY + _hcardH + 18;   // 滾輪 Y
+        // 輪播模式：menuHoverChar 由 drawMenu 內的 _centerIdx 同步，此處不需逐卡偵測
+        // 保留 -1 作為「無明確 hover」標記；drawMenu 會覆寫為 centerIdx
+        // 滾輪 hover（位置跟著新卡片尺寸改）
+        const _hcardY = 112, _hcardH = 430;
+        const _drumY = _hcardY + _hcardH + 18;   // = 560
         const _drumH = 104;
         const _drumW = 520;
         const _drumX = GW / 2 - _drumW / 2;
-        // 滾輪 hover（hover 在滾輪左半/右半觸發 menuHoverMode）
         menuHoverMode = -1;
         if (menuMouseY >= _drumY && menuMouseY <= _drumY + _drumH &&
             menuMouseX >= _drumX && menuMouseX <= _drumX + _drumW) {
-            menuHoverMode = menuMouseX < _drumX + _drumW/2 ? 0 : 1;
+            menuHoverMode = menuMouseX < _drumX + _drumW / 2 ? 0 : 1;
         }
-        // DEPLOY 按鈕 hover
-        const _deployY = _drumY + _drumH + 14;
-        menuHoverStart = (menuMouseX >= GW / 2 - 210 && menuMouseX <= GW / 2 + 210 &&
-                          menuMouseY >= _deployY && menuMouseY <= _deployY + 54);
-        menuHoverSquad = false; // 已合併至 DEPLOY
+        // DEPLOY 按鈕已移除（點滾輪中央 = 出發）
+        menuHoverStart = false;
+        menuHoverSquad = false;
     }
     // Game Over button hover
     if (game && game._menuBtnRect) {
@@ -11574,16 +11560,311 @@ function drawMenu() {
 
     if (menuState === 'main') {
 
-        // ══ 8張角色卡片 ══
-        const cardW = 150, cardH = 325, cardGap = 5;
-        const totalW = CHAR_ROSTER.length * cardW + (CHAR_ROSTER.length - 1) * cardGap;
-        const startX2 = Math.floor(CW / 2 - totalW / 2);
-        const cardY2 = 160;
+        // ══ 角色輪播（7 張可見 + 中央鎖定特效） ══
+        const centerCardW = 200, centerCardH = 430;
+        const cardPitch   = 190;
+        const cardY2      = 112;
+        const cardW       = centerCardW;  // 供下方 drum 定位使用
+        const cardH       = centerCardH;  // 供下方 drum 定位使用
+        const startX2     = Math.floor(CW / 2 - centerCardW / 2); // 供外部 hit-test 用
+        const N           = CHAR_ROSTER.length;
+        const roleTags    = ['均衡突擊','重裝防衛','幽靈刺客','急速先鋒','爆破工兵','近戰衛士','影幽特工','空襲指揮'];
 
-        // 定位標籤（對應6個角色）
-        const roleTags  = ['均衡突擊','重裝防衛','幽靈刺客','急速先鋒','爆破工兵','近戰衛士','影幽特工','空襲指揮'];
+        // ── A. 輸入：滑鼠邊緣 → 目標速度 ──
+        const _normX    = menuMouseX / CW;
+        const _halfDead = 0.30; // 中央 ±30%（共 60%）為靜止區
+        let _tv = 0;
+        if (_normX < 0.5 - _halfDead) {
+            const t = (0.5 - _halfDead - _normX) / (0.5 - _halfDead);
+            _tv = -Math.min(1, t) * 0.06;
+        } else if (_normX > 0.5 + _halfDead) {
+            const t = (_normX - 0.5 - _halfDead) / (0.5 - _halfDead);
+            _tv = Math.min(1, t) * 0.06;
+        }
+        carouselTargetVel = _tv;
+        carouselVelocity += (carouselTargetVel - carouselVelocity) * 0.10;
 
-        CHAR_ROSTER.forEach((ch, i) => {
+        // 非邊緣輸入：彈性拉回最近整數位置（snap）
+        const _isEdge = Math.abs(carouselTargetVel) > 0.001;
+        if (!_isEdge) {
+            const _nearest = Math.round(carouselOffset);
+            const _delta   = _nearest - carouselOffset;
+            carouselVelocity += _delta * 0.15;
+            carouselVelocity *= 0.82;
+            if (Math.abs(_delta) < 0.01 && Math.abs(carouselVelocity) < 0.003) {
+                carouselOffset   = _nearest;
+                carouselVelocity = 0;
+            }
+        }
+
+        carouselOffset += carouselVelocity;
+        while (carouselOffset >= N) carouselOffset -= N;
+        while (carouselOffset < 0)  carouselOffset += N;
+
+        // 中央索引 & 通過中央音效
+        const _centerIdx = ((Math.round(carouselOffset) % N) + N) % N;
+        if (_centerIdx !== carouselLastCenter) {
+            if (audioEnabled && SFX.carouselScrape) SFX.carouselScrape();
+            carouselLastCenter = _centerIdx;
+        }
+        menuSelectedChar = _centerIdx;
+        menuHoverChar    = _centerIdx; // 同步 hover 讓舊 code 讀的 state 保持合理
+
+        // 鎖定動畫：1=緊、0=鬆
+        const _atRest     = Math.abs(carouselVelocity) < 0.004 && !_isEdge;
+        const _lockTarget = _atRest ? 1 : 0;
+        const _prevLockT  = carouselLockT;
+        carouselLockT += (_lockTarget - carouselLockT) * 0.10;
+        // 從未鎖 → 剛剛鎖定：觸發音效 + 閃光 + 粒子爆散
+        if (_prevLockT < 0.9 && carouselLockT >= 0.9) {
+            if (audioEnabled && SFX.carouselLock) SFX.carouselLock();
+            carouselSnapFlash = 1;
+            for (let _p = 0; _p < 8; _p++) {
+                const _ang = (_p / 8) * Math.PI * 2 + Math.random() * 0.3;
+                const _spd = 2.5 + Math.random() * 2.5;
+                carouselSnapParticles.push({
+                    x: CW / 2, y: cardY2 + centerCardH / 2,
+                    vx: Math.cos(_ang) * _spd, vy: Math.sin(_ang) * _spd,
+                    life: 1.0
+                });
+            }
+        }
+        carouselSnapFlash = Math.max(0, carouselSnapFlash - 0.04);
+        for (const _p of carouselSnapParticles) {
+            _p.x += _p.vx; _p.y += _p.vy; _p.vy += 0.15;
+            _p.life -= 0.028;
+        }
+        carouselSnapParticles = carouselSnapParticles.filter(_p => _p.life > 0);
+
+        // ── B. 卡片繪製函式（供輪播調用） ──
+        const drawCarouselCard = (ch, cx0, cy0, cw, chh, isCenter) => {
+            const x0 = cx0 - cw / 2, y0 = cy0 - chh / 2;
+
+            // 底板漸層
+            const cardBg = ctx.createLinearGradient(x0, y0, x0, y0 + chh);
+            if (isCenter) {
+                cardBg.addColorStop(0, 'rgba(0,30,54,0.98)');
+                cardBg.addColorStop(0.5, 'rgba(0,16,34,0.97)');
+                cardBg.addColorStop(1, 'rgba(0,10,22,0.98)');
+            } else {
+                cardBg.addColorStop(0, 'rgba(4,12,22,0.88)');
+                cardBg.addColorStop(1, 'rgba(2,7,15,0.85)');
+            }
+            ctx.fillStyle = cardBg; ctx.fillRect(x0, y0, cw, chh);
+
+            // 左側彩色邊條
+            ctx.fillStyle = ch.accentColor + (isCenter ? 'cc' : '44');
+            ctx.fillRect(x0, y0, 3, chh);
+
+            // 側邊卡才畫底框（中央由鎖定框代替）
+            if (!isCenter) {
+                ctx.strokeStyle = ch.accentColor + '33'; ctx.lineWidth = 1;
+                ctx.strokeRect(x0, y0, cw, chh);
+            }
+
+            // 頭像
+            const avR = Math.round(cw * 0.22);
+            const avCX = cx0, avCY = y0 + Math.round(chh * 0.14);
+            ctx.fillStyle = isCenter ? ch.accentColor + '1a' : '#020810';
+            ctx.beginPath(); ctx.arc(avCX, avCY, avR + 2, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = isCenter ? ch.accentColor : '#162230';
+            ctx.lineWidth = isCenter ? 2.5 : 1;
+            ctx.beginPath(); ctx.arc(avCX, avCY, avR + 2, 0, Math.PI * 2); ctx.stroke();
+            ctx.save();
+            ctx.beginPath(); ctx.arc(avCX, avCY, avR + 2, 0, Math.PI * 2); ctx.clip();
+            const avScale = (avR + 2) / 10.08;
+            ctx.translate(avCX, avCY + 61.92 * avScale);
+            ctx.scale(avScale, avScale);
+            _drawCharAvatar(0, 0, 72, ch, menuFrame + 40);
+            ctx.restore();
+
+            // 名稱
+            const nameY = y0 + Math.round(chh * 0.32);
+            ctx.textAlign = 'center';
+            if (isCenter) { ctx.shadowColor = ch.accentColor; ctx.shadowBlur = 12; }
+            ctx.fillStyle = isCenter ? ch.accentColor : '#6a8eaa';
+            ctx.font = `bold ${Math.round(cw * 0.10)}px Courier New`;
+            ctx.fillText(ch.name, cx0, nameY);
+            ctx.shadowBlur = 0;
+
+            // 稱號
+            ctx.fillStyle = isCenter ? '#7a9cb4' : '#2e4050';
+            ctx.font = `bold ${Math.round(cw * 0.062)}px Courier New`;
+            ctx.fillText(ch.title, cx0, nameY + Math.round(cw * 0.080));
+
+            // 定位標籤
+            const tagW = Math.round(cw * 0.46), tagH = Math.round(cw * 0.100);
+            const tagX = cx0 - tagW / 2, tagY = nameY + Math.round(cw * 0.115);
+            const _rI = CHAR_ROSTER.indexOf(ch);
+            ctx.fillStyle = ch.accentColor + (isCenter ? '2e' : '16');
+            ctx.fillRect(tagX, tagY, tagW, tagH);
+            ctx.strokeStyle = ch.accentColor + (isCenter ? 'aa' : '44');
+            ctx.lineWidth = 1; ctx.strokeRect(tagX, tagY, tagW, tagH);
+            ctx.fillStyle = ch.accentColor + (isCenter ? 'ff' : '99');
+            ctx.font = `bold ${Math.round(cw * 0.060)}px Courier New`;
+            ctx.fillText(roleTags[_rI] || '', cx0, tagY + tagH - Math.round(cw * 0.025));
+
+            // 分隔線 1
+            const divY1 = y0 + Math.round(chh * 0.47);
+            ctx.strokeStyle = isCenter ? ch.accentColor + '30' : '#0c1620';
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(x0 + 10, divY1); ctx.lineTo(x0 + cw - 10, divY1); ctx.stroke();
+
+            // 屬性條
+            const barLbls = ['生存','攻擊','速度','技能'];
+            const barVls  = [ch.stats.hp, ch.stats.firepower, ch.stats.speed, ch.stats.mobility];
+            const barClrs = ['#ff5577','#ffaa22','#22ddff','#aa55ff'];
+            const barSp   = Math.round(cw * 0.105);
+            barLbls.forEach((lb, bi) => {
+                const bx = x0 + 12, by = divY1 + 10 + bi * barSp;
+                ctx.fillStyle = isCenter ? '#8a9eb8' : '#243040';
+                ctx.font = `bold ${Math.round(cw * 0.050)}px Courier New`;
+                ctx.textAlign = 'left';
+                ctx.fillText(lb, bx, by + 10);
+                const trX = bx + Math.round(cw * 0.165);
+                const trW = cw - Math.round(cw * 0.22);
+                ctx.fillStyle = '#030a14'; ctx.fillRect(trX, by + 1, trW, 10);
+                const fw = trW * barVls[bi] / 10;
+                const bg = ctx.createLinearGradient(trX, 0, trX + fw, 0);
+                bg.addColorStop(0, barClrs[bi] + (isCenter ? 'ff' : 'aa'));
+                bg.addColorStop(1, barClrs[bi] + '44');
+                ctx.fillStyle = bg; ctx.fillRect(trX, by + 1, fw, 10);
+                ctx.strokeStyle = '#0a1622'; ctx.lineWidth = 0.5;
+                ctx.strokeRect(trX, by + 1, trW, 10);
+                ctx.fillStyle = isCenter ? barClrs[bi] + 'cc' : barClrs[bi] + '55';
+                ctx.font = `bold ${Math.round(cw * 0.045)}px Courier New`;
+                ctx.textAlign = 'right';
+                ctx.fillText(barVls[bi], trX + trW, by + 10);
+            });
+
+            // 分隔線 2
+            const divY2 = divY1 + 10 + barLbls.length * barSp + 6;
+            ctx.strokeStyle = isCenter ? ch.accentColor + '30' : '#0c1620';
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(x0 + 10, divY2); ctx.lineTo(x0 + cw - 10, divY2); ctx.stroke();
+
+            // 技能列表
+            ctx.fillStyle = isCenter ? '#5a6e88' : '#202e3a';
+            ctx.font = `bold ${Math.round(cw * 0.045)}px Courier New`;
+            ctx.textAlign = 'left';
+            ctx.fillText('─ SKILLS ─', x0 + 12, divY2 + 10);
+            ch.skills.forEach((sk, si) => {
+                const sY = divY2 + 18 + si * Math.round(cw * 0.125);
+                const kbW = Math.round(cw * 0.100), kbH = Math.round(cw * 0.078);
+                ctx.fillStyle = isCenter ? sk.color + '33' : sk.color + '15';
+                ctx.fillRect(x0 + 10, sY, kbW, kbH);
+                ctx.strokeStyle = isCenter ? sk.color + 'cc' : sk.color + '55';
+                ctx.lineWidth = 1; ctx.strokeRect(x0 + 10, sY, kbW, kbH);
+                ctx.fillStyle = isCenter ? '#ffffff' : sk.color + 'aa';
+                ctx.font = `bold ${Math.round(cw * 0.055)}px Courier New`;
+                ctx.textAlign = 'center';
+                ctx.fillText(sk.key.toUpperCase(), x0 + 10 + kbW / 2, sY + kbH * 0.78);
+                ctx.font = `${Math.round(cw * 0.066)}px sans-serif`;
+                ctx.textAlign = 'left';
+                ctx.fillText(sk.icon, x0 + 10 + kbW + 6, sY + kbH * 0.86);
+                const skName = sk.label.replace(/^[QWER]\s+/, '');
+                ctx.fillStyle = isCenter ? '#cce0f0' : '#384852';
+                ctx.font = `${isCenter ? 'bold ' : ''}${Math.round(cw * 0.054)}px Courier New`;
+                ctx.fillText(skName, x0 + 10 + kbW + 24, sY + kbH * 0.78);
+            });
+        };
+
+        // ── C. 繪製 7 張卡（邊緣→中心以確保中央疊在最上） ──
+        const _frac = carouselOffset - Math.round(carouselOffset);
+        const _scaleArr = [1.00, 0.85, 0.75, 0.65, 0.55];
+        const _alphaArr = [1.00, 0.90, 0.65, 0.30, 0.00];
+        const _lerpArr = (arr, t) => {
+            const ti = Math.max(0, Math.min(arr.length - 1.0001, t));
+            const i0 = Math.floor(ti), i1 = i0 + 1, fr = ti - i0;
+            return arr[i0] * (1 - fr) + (arr[i1] || arr[i0]) * fr;
+        };
+        const _drawOrder = [-3, 3, -2, 2, -1, 1, 0];
+        for (const slot of _drawOrder) {
+            const dist = Math.abs(slot - _frac);
+            if (dist > 3.5) continue;
+            const sc  = _lerpArr(_scaleArr, dist);
+            const al  = _lerpArr(_alphaArr, dist);
+            if (al <= 0.01) continue;
+            const vcx = CW / 2 + (slot - _frac) * cardPitch;
+            const vcy = cardY2 + centerCardH / 2;
+            const cIdx = (((Math.round(carouselOffset) + slot) % N) + N) % N;
+            const chC  = CHAR_ROSTER[cIdx];
+            ctx.save();
+            ctx.globalAlpha = al;
+            drawCarouselCard(chC, vcx, vcy, centerCardW * sc, centerCardH * sc, Math.abs(slot - _frac) < 0.15);
+            ctx.restore();
+        }
+
+        // ── D. 中央鎖定特效（旋轉環 + 角括號 + 脈動邊框 + 閃光 + 粒子） ──
+        const _cenX = CW / 2, _cenY = cardY2 + centerCardH / 2;
+        const _ch0  = CHAR_ROSTER[_centerIdx];
+        const _accent = _ch0.accentColor;
+        const _lockT  = carouselLockT;
+        const _rx = centerCardW / 2 + 10, _ry = centerCardH / 2 + 10;
+        const _brLen = 28;
+        const _brOut = (1 - _lockT) * 18 + (1 - _lockT) * Math.sin(menuFrame * 0.35) * 2;
+
+        // 旋轉虛線外環
+        ctx.save();
+        ctx.globalAlpha = 0.18 + 0.45 * _lockT;
+        ctx.strokeStyle = _accent; ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 8]);
+        ctx.lineDashOffset = -menuFrame * 0.3 * _lockT;
+        ctx.translate(_cenX, _cenY);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, _rx + 10, _ry + 10, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // 脈動發光邊框
+        const _pulseRate = 0.06 + (1 - _lockT) * 0.15;
+        const _pulse = 0.5 + Math.sin(menuFrame * _pulseRate) * 0.5;
+        ctx.save();
+        ctx.globalAlpha = 0.30 + _pulse * 0.4;
+        ctx.strokeStyle = _accent; ctx.lineWidth = 2;
+        ctx.shadowColor = _accent; ctx.shadowBlur = 12 + _pulse * 10;
+        ctx.strokeRect(_cenX - _rx, _cenY - _ry, _rx * 2, _ry * 2);
+        ctx.restore();
+
+        // 四角括號
+        const _drawBr = (bx, by, dx, dy) => {
+            ctx.save();
+            ctx.strokeStyle = _accent; ctx.lineWidth = 3;
+            ctx.shadowColor = _accent; ctx.shadowBlur = 8 + _pulse * 6;
+            ctx.beginPath();
+            ctx.moveTo(bx, by + dy * _brLen);
+            ctx.lineTo(bx, by);
+            ctx.lineTo(bx + dx * _brLen, by);
+            ctx.stroke();
+            ctx.restore();
+        };
+        _drawBr(_cenX - _rx - _brOut, _cenY - _ry - _brOut,  1,  1);
+        _drawBr(_cenX + _rx + _brOut, _cenY - _ry - _brOut, -1,  1);
+        _drawBr(_cenX - _rx - _brOut, _cenY + _ry + _brOut,  1, -1);
+        _drawBr(_cenX + _rx + _brOut, _cenY + _ry + _brOut, -1, -1);
+
+        // snap 閃光
+        if (carouselSnapFlash > 0) {
+            ctx.save();
+            ctx.globalAlpha = carouselSnapFlash * 0.5;
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(_cenX - _rx, _cenY - _ry, _rx * 2, _ry * 2);
+            ctx.restore();
+        }
+
+        // snap 粒子
+        for (const _pp of carouselSnapParticles) {
+            ctx.save();
+            ctx.globalAlpha = _pp.life;
+            ctx.fillStyle = _accent;
+            ctx.shadowColor = _accent; ctx.shadowBlur = 6;
+            ctx.beginPath(); ctx.arc(_pp.x, _pp.y, 2.5, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+        }
+
+        // ── 舊 8-卡 forEach 已停用（下方程式碼被 if(false) 包住以不執行） ──
+        if (false) CHAR_ROSTER.forEach((ch, i) => {
             const cx2 = startX2 + i * (cardW + cardGap);
             const isSelected = i === menuSelectedChar;
             const isHover    = i === menuHoverChar;
@@ -12262,24 +12543,7 @@ function drawMenu() {
 
         this._modeSegRect = { x: drumX, y: drumY, w: drumW, h: drumH, halfW: drumW/2 };
 
-        // ── DEPLOY 主按鈕 ──
-        const deployY = drumY + drumH + 14;
-        const deployHov = menuHoverStart || false;
-        const deployColor = soloActive ? sc3.accentColor : '#55aaff';
-        const deployLabel = soloActive
-            ? `出發作戰  ▸  ${sc3.name}`
-            : `軍團作戰  ▸  ${sc3.name} + 3`;
-        const deploySub = soloActive
-            ? 'SOLO  DEPLOYMENT  //  ENGAGE'
-            : 'TACTICAL  TEAM  OPS  //  ENGAGE';
-        drawTechButton({
-            x: CW/2 - 210, y: deployY, w: 420, h: 54,
-            hover: deployHov, primary: true, variant: soloActive ? 'primary' : 'squad',
-            glowColor: deployColor,
-            icon: true,
-            label: deployLabel,
-            sublabel: deploySub,
-        });
+        // DEPLOY 按鈕已移除（點擊滾輪中央 = 出發作戰）
 
     } else if (menuState === 'instructions') {
         ctx.fillStyle = 'rgba(0,0,0,0.65)';
@@ -12497,35 +12761,23 @@ canvas.addEventListener('click', e => {
     if (!game || game.state !== 'playing') {
         const cxM = GW / 2;
         if (menuState === 'main') {
-            // ── 角色卡片點選（與繪製同步的尺寸：8角色 150×350）──
-            const cardW2 = 150, cardH2 = 325, cardGap2 = 5;
-            const totalW2 = CHAR_ROSTER.length * cardW2 + (CHAR_ROSTER.length - 1) * cardGap2;
-            const startX3 = Math.floor(cxM - totalW2 / 2);
-            const cardY3 = 160;
-            CHAR_ROSTER.forEach((ch, i) => {
-                const cx3 = startX3 + i * (cardW2 + cardGap2);
-                if (mx >= cx3 && mx <= cx3 + cardW2 && my >= cardY3 && my <= cardY3 + cardH2) {
-                    menuSelectedChar = i;
-                }
-            });
-            // 3D 滾輪：點擊頂/底區域切換模式，點擊中央區域直接出發
+            // 角色由輪播中央自動選中，無需點擊卡片
+            // 新 layout：cardY3=112, cardH2=430
+            const cardY3 = 112, cardH2 = 430;
             const drumW = 520, drumH = 104;
-            const drumX = cxM - drumW/2, drumY = cardY3 + cardH2 + 18;
+            const drumX = cxM - drumW/2, drumY = cardY3 + cardH2 + 18; // =560
             if (mx >= drumX && mx <= drumX + drumW && my >= drumY && my <= drumY + drumH) {
-                // 頂部 1/4：切到上一個模式；底部 1/4：切到下一個模式；中央一半：直接出發
                 const relY = (my - drumY) / drumH;
                 if (relY < 0.25) {
-                    // 頂部：切換模式
                     menuSelectedMode = menuSelectedMode === 0 ? 1 : 0;
                     if (audioEnabled && SFX.modeScrape) SFX.modeScrape();
                     _modeVel = -0.22; _modeWheelLock = 500;
                 } else if (relY > 0.75) {
-                    // 底部：切換模式
                     menuSelectedMode = menuSelectedMode === 0 ? 1 : 0;
                     if (audioEnabled && SFX.modeScrape) SFX.modeScrape();
                     _modeVel = 0.22; _modeWheelLock = 500;
                 } else {
-                    // 中央：直接出發遊戲
+                    // 中央：直接出發（輪播的 centerIdx 已同步到 menuSelectedChar）
                     if (audioCtx.state === 'suspended') audioCtx.resume();
                     audioEnabled = true;
                     const mode = menuSelectedMode === 1 ? 'squad' : 'survival';
@@ -12533,14 +12785,7 @@ canvas.addEventListener('click', e => {
                 }
                 return;
             }
-            // DEPLOY 主按鈕（備用，和點擊滾輪中央效果相同）
-            const deployY = drumY + drumH + 14;
-            if (mx >= cxM - 210 && mx <= cxM + 210 && my >= deployY && my <= deployY + 54) {
-                if (audioCtx.state === 'suspended') audioCtx.resume();
-                audioEnabled = true;
-                const mode = menuSelectedMode === 1 ? 'squad' : 'survival';
-                game = new Game('medium', mode, menuSelectedChar);
-            }
+            // DEPLOY 按鈕已移除
             // 右上角「說明」按鈕（同 fullscreen 右側）
             const helpBtnX = GW - 230, helpBtnY = 8, helpBtnW = 80, helpBtnH = 30;
             if (mx >= helpBtnX && mx <= helpBtnX + helpBtnW && my >= helpBtnY && my <= helpBtnY + helpBtnH) {

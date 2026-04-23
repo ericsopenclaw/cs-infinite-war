@@ -241,6 +241,16 @@ const SFX = {
         setTimeout(() => { synth({ freq:440, freq2:220, duration:0.06, vol:0.20, type:'sawtooth' }); }, 25);
         setTimeout(() => { synth({ noise:true, duration:0.03, vol:0.10 }); }, 35);
     },
+    carouselScrape: () => {
+        // 輪播卡片通過中央的細微刮擦
+        synth({ freq:380, freq2:280, duration:0.035, vol:0.06, type:'sine' });
+    },
+    carouselLock: () => {
+        // 卡榫鎖定：雙擊像保險櫃旋鈕卡到位
+        synth({ freq:220, freq2:110, duration:0.08,  vol:0.22, type:'square' });
+        setTimeout(() => { synth({ freq:140, freq2:70, duration:0.07, vol:0.16, type:'square' }); }, 45);
+        setTimeout(() => { synth({ noise:true, duration:0.04, vol:0.08 }); }, 60);
+    },
 };
 
 // ============================================================
@@ -10331,6 +10341,15 @@ let menuHoverStart   = false; // 出發按鈕懸停
 let menuHoverMode    = -1;    // 模式分段器 hover (0=solo, 1=squad, -1=none)
 let menuMouseX = GW / 2;
 let menuMouseY = GH / 2;
+
+// ── 角色輪播（carousel）狀態 ──
+let carouselOffset    = 0;    // 連續位置（浮點，單位=卡位）
+let carouselVelocity  = 0;    // 當前速度（每幀 delta offset）
+let carouselTargetVel = 0;    // 由滑鼠邊緣決定的目標速度
+let carouselLockT     = 1.0;  // 鎖定動畫進度：1=緊鎖、0=完全鬆開
+let carouselLastCenter = 0;   // 上一幀中央索引（偵測通過 → 音效）
+let carouselSnapFlash  = 0;   // snap 完成的閃光計時（0~1 fade）
+let carouselSnapParticles = []; // snap 觸發的粒子 { x,y,vx,vy,life }
 
 // ── HTML 游標元素（畫面最上層，不受 canvas 狀態影響）──
 const htmlCursor = document.getElementById('htmlCursor');

@@ -11658,28 +11658,62 @@ function drawMenu() {
         // ── B. 卡片繪製函式（供輪播調用） ──
         const drawCarouselCard = (ch, cx0, cy0, cw, chh, isCenter) => {
             const x0 = cx0 - cw / 2, y0 = cy0 - chh / 2;
+            const r  = Math.max(5, Math.round(cw * 0.06)); // 圓角半徑
+
+            // ── LAYER 1：投影（浮起感）──
+            ctx.save();
+            ctx.shadowColor   = 'rgba(0,0,0,0.78)';
+            ctx.shadowBlur    = isCenter ? 24 : 10;
+            ctx.shadowOffsetY = isCenter ? 10 : 4;
+            ctx.fillStyle = '#050a12';
+            ctx.beginPath(); ctx.roundRect(x0, y0, cw, chh, r); ctx.fill();
+            ctx.restore();
+
+            // ── LAYER 2：中央卡的彩色外光暈（選中才有）──
+            if (isCenter) {
+                ctx.save();
+                ctx.shadowColor = ch.accentColor;
+                ctx.shadowBlur  = 24;
+                ctx.strokeStyle = ch.accentColor + '70';
+                ctx.lineWidth   = 1.5;
+                ctx.beginPath(); ctx.roundRect(x0 - 0.5, y0 - 0.5, cw + 1, chh + 1, r + 0.5); ctx.stroke();
+                ctx.restore();
+            }
+
+            // ── LAYER 3：主體內容（clip 到圓角）──
+            ctx.save();
+            ctx.beginPath(); ctx.roundRect(x0, y0, cw, chh, r); ctx.clip();
 
             // 底板漸層
             const cardBg = ctx.createLinearGradient(x0, y0, x0, y0 + chh);
             if (isCenter) {
-                cardBg.addColorStop(0, 'rgba(0,30,54,0.98)');
-                cardBg.addColorStop(0.5, 'rgba(0,16,34,0.97)');
-                cardBg.addColorStop(1, 'rgba(0,10,22,0.98)');
+                cardBg.addColorStop(0,    'rgba(0,34,62,0.99)');
+                cardBg.addColorStop(0.5,  'rgba(0,18,38,0.98)');
+                cardBg.addColorStop(1,    'rgba(0,8,18,0.99)');
             } else {
-                cardBg.addColorStop(0, 'rgba(4,12,22,0.88)');
-                cardBg.addColorStop(1, 'rgba(2,7,15,0.85)');
+                cardBg.addColorStop(0, 'rgba(10,18,32,0.96)');
+                cardBg.addColorStop(1, 'rgba(2,6,12,0.95)');
             }
             ctx.fillStyle = cardBg; ctx.fillRect(x0, y0, cw, chh);
 
-            // 左側彩色邊條
-            ctx.fillStyle = ch.accentColor + (isCenter ? 'cc' : '44');
-            ctx.fillRect(x0, y0, 3, chh);
+            // 上緣光條（光從上方打下的厚度感）
+            const topG = ctx.createLinearGradient(x0, y0, x0, y0 + 50);
+            topG.addColorStop(0, `rgba(255,255,255,${isCenter ? 0.14 : 0.07})`);
+            topG.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = topG; ctx.fillRect(x0, y0, cw, 50);
 
-            // 側邊卡才畫底框（中央由鎖定框代替）
-            if (!isCenter) {
-                ctx.strokeStyle = ch.accentColor + '33'; ctx.lineWidth = 1;
-                ctx.strokeRect(x0, y0, cw, chh);
-            }
+            // 四角暗角（vignette，讓中央更突出）
+            const vG = ctx.createRadialGradient(
+                x0 + cw / 2, y0 + chh * 0.5, Math.min(cw, chh) * 0.22,
+                x0 + cw / 2, y0 + chh * 0.5, Math.max(cw, chh) * 0.72
+            );
+            vG.addColorStop(0, 'rgba(0,0,0,0)');
+            vG.addColorStop(1, `rgba(0,0,0,${isCenter ? 0.40 : 0.50})`);
+            ctx.fillStyle = vG; ctx.fillRect(x0, y0, cw, chh);
+
+            // 左側彩色邊條
+            ctx.fillStyle = ch.accentColor + (isCenter ? 'dd' : '55');
+            ctx.fillRect(x0, y0, 3, chh);
 
             // 頭像
             const avR = Math.round(cw * 0.22);
@@ -11786,6 +11820,24 @@ function drawMenu() {
                 ctx.font = `${isCenter ? 'bold ' : ''}${Math.round(cw * 0.054)}px Courier New`;
                 ctx.fillText(skName, x0 + 10 + kbW + 24, sY + kbH * 0.78);
             });
+
+            ctx.restore(); // end LAYER 3 clip
+
+            // ── LAYER 4：內緣斜面高光（1px 淺色，模擬厚度）──
+            ctx.save();
+            ctx.beginPath(); ctx.roundRect(x0 + 1, y0 + 1, cw - 2, chh - 2, Math.max(3, r - 1));
+            ctx.strokeStyle = `rgba(255,255,255,${isCenter ? 0.18 : 0.11})`;
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.restore();
+
+            // ── LAYER 5：外框深色邊（卡片實體邊緣）──
+            ctx.save();
+            ctx.beginPath(); ctx.roundRect(x0, y0, cw, chh, r);
+            ctx.strokeStyle = isCenter ? (ch.accentColor + 'aa') : 'rgba(0,0,0,0.85)';
+            ctx.lineWidth   = isCenter ? 1.8 : 1.2;
+            ctx.stroke();
+            ctx.restore();
         };
 
         // ── C. 繪製 7 張卡（邊緣→中心以確保中央疊在最上） ──

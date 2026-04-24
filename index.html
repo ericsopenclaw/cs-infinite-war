@@ -10354,6 +10354,7 @@ let carouselLastCenter = 0;   // 上一幀中央索引（偵測通過 → 音效
 let carouselSnapFlash  = 0;   // snap 完成的閃光計時（0~1 fade）
 let carouselSnapParticles = []; // snap 觸發的粒子 { x,y,vx,vy,life }
 let carouselSeekTarget = null;  // 點擊側邊卡觸發的 seek 目標（浮點卡位；null = 未啟動）
+let _cardTexturePattern = null; // 卡片掃描線紋理（一次性建立後重用）
 
 // ── HTML 游標元素（畫面最上層，不受 canvas 狀態影響）──
 const htmlCursor = document.getElementById('htmlCursor');
@@ -11696,11 +11697,31 @@ function drawMenu() {
             }
             ctx.fillStyle = cardBg; ctx.fillRect(x0, y0, cw, chh);
 
+            // 掃描線紋理（HUD/金屬感；lazy-init 的 pattern）
+            if (!_cardTexturePattern) {
+                const _oc = document.createElement('canvas');
+                _oc.width = 4; _oc.height = 4;
+                const _octx = _oc.getContext('2d');
+                _octx.fillStyle = 'rgba(255,255,255,0.035)';
+                _octx.fillRect(0, 0, 4, 1);
+                _octx.fillStyle = 'rgba(0,0,0,0.10)';
+                _octx.fillRect(0, 2, 4, 1);
+                _cardTexturePattern = ctx.createPattern(_oc, 'repeat');
+            }
+            ctx.fillStyle = _cardTexturePattern;
+            ctx.fillRect(x0, y0, cw, chh);
+
             // 上緣光條（光從上方打下的厚度感）
             const topG = ctx.createLinearGradient(x0, y0, x0, y0 + 50);
             topG.addColorStop(0, `rgba(255,255,255,${isCenter ? 0.14 : 0.07})`);
             topG.addColorStop(1, 'rgba(255,255,255,0)');
             ctx.fillStyle = topG; ctx.fillRect(x0, y0, cw, 50);
+
+            // 左上對角光澤（金屬反光）
+            const glG = ctx.createLinearGradient(x0, y0, x0 + cw * 0.50, y0 + chh * 0.30);
+            glG.addColorStop(0,    `rgba(255,255,255,${isCenter ? 0.12 : 0.055})`);
+            glG.addColorStop(0.55, 'rgba(255,255,255,0)');
+            ctx.fillStyle = glG; ctx.fillRect(x0, y0, cw, chh);
 
             // 四角暗角（vignette，讓中央更突出）
             const vG = ctx.createRadialGradient(

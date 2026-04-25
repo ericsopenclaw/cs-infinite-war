@@ -9677,9 +9677,9 @@ class Game {
                 ctx.fillText('MVP', _colX.mvp + 14, _hdrY);
                 ctx.textAlign='left';
 
-                // 每位成員一卡（壓縮高度以容納 5 張）
-                const _cardH = 70;
-                const _cardGap = 5;
+                // 每位成員一卡（拉高填滿右側面板，避免下方留空 + 修正軍階英文壓底框線）
+                const _cardH = 99;
+                const _cardGap = 4;
                 const _rowStartY = RP_Y + 52;
                 _scored.forEach((s, ri) => {
                     const ry = _rowStartY + ri * (_cardH + _cardGap);

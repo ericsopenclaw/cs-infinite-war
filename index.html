@@ -254,6 +254,33 @@ const SFX = {
         setTimeout(() => { synth({ freq:140, freq2:70, duration:0.07, vol:0.16, type:'square' }); }, 45);
         setTimeout(() => { synth({ noise:true, duration:0.04, vol:0.08 }); }, 60);
     },
+    hitFlesh: () => {
+        // 子彈打中肉體：短促悶聲（噪音 + 低頻）
+        synth({ noise:true, duration:0.05, vol:0.20 });
+        synth({ freq:160, freq2:60, duration:0.07, vol:0.16, type:'sine' });
+    },
+    headshot: () => {
+        // 爆頭：高頻金屬碎裂感
+        synth({ freq:1400, freq2:300, duration:0.06, vol:0.32, type:'square' });
+        synth({ noise:true, duration:0.05, vol:0.22 });
+        setTimeout(() => synth({ freq:600, freq2:180, duration:0.08, vol:0.18, type:'sawtooth' }), 25);
+    },
+    killConfirm: () => {
+        // 擊殺確認：CS 風 hitmarker 雙音上行
+        synth({ freq:880, freq2:1320, duration:0.07, vol:0.18, type:'square' });
+        setTimeout(() => synth({ freq:1320, freq2:1760, duration:0.06, vol:0.14, type:'square' }), 50);
+    },
+    meritPickup: () => {
+        // 撿軍功：金幣感雙音上行
+        synth({ freq:780, freq2:1100, duration:0.07, vol:0.20, type:'sine' });
+        setTimeout(() => synth({ freq:1320, freq2:1800, duration:0.10, vol:0.16, type:'sine' }), 40);
+    },
+    bladeSpin: () => {
+        // 大刀旋斬：低頻風切 + 金屬刃光
+        synth({ freq:80, freq2:240, duration:0.30, vol:0.32, type:'sawtooth' });
+        synth({ noise:true, duration:0.25, vol:0.22 });
+        setTimeout(() => synth({ freq:1800, freq2:600, duration:0.12, vol:0.18, type:'square' }), 80);
+    },
 };
 
 // ============================================================
@@ -1613,6 +1640,11 @@ function updateBullets(characters) {
             if (ch instanceof Player) { ch.damageTaken = (ch.damageTaken||0) + actualDmg; triggerShake(5, 200); }
             if (b.owner instanceof Player) b.owner.damageDealt = (b.owner.damageDealt||0) + actualDmg;
             if (ch.hp <= 0 && zone === 'head' && b.owner) b.owner.headshotKills = (b.owner.headshotKills||0) + 1;
+            // 命中音效：玩家擊中或玩家被擊中時觸發，避免敵 vs 敵的連發雜訊
+            if (b.owner instanceof Player || ch instanceof Player) {
+                if (zone === 'head') SFX.headshot && SFX.headshot();
+                else                 SFX.hitFlesh && SFX.hitFlesh();
+            }
 
             const hitAngle = Math.atan2(b.vy, b.vx);
             spawnParticles(hitPX, hitPY, 14, {
@@ -1631,6 +1663,7 @@ function updateBullets(characters) {
                     const kdx = ch.x - b.owner.x, kdy = ch.y - b.owner.y;
                     const kdist = Math.sqrt(kdx*kdx+kdy*kdy);
                     if (kdist > (b.owner.longestKillDist||0)) b.owner.longestKillDist = kdist;
+                    SFX.killConfirm && SFX.killConfirm();
                 }
                 ch.die(b.owner);
             }
@@ -4093,7 +4126,7 @@ class Player extends Character {
                 spawnParticles(this.x, this.y-30, 16,
                     { color:'#ffffff', speed:6, decay:0.06, size:2.5 });
                 triggerShake(5, 200);
-                SFX.shoot();
+                SFX.bladeSpin && SFX.bladeSpin();
                 this._bladeSpinTimer = 600;
                 for (const ch of characters) {
                     if (ch === this || ch.dead || ch.team === this.team) continue;
@@ -6403,6 +6436,7 @@ function updateMeritPickups(dt, player, gameRef) {
             gameRef.merit += m.value;
             floatingTexts.push({ x: m.x, y: m.y - 30, text: `+${m.value} 軍功`, life: 1.4, color: '#ffdd44' });
             spawnParticles(m.x, m.y, 8, { color:'#ffdd44', speed:4, decay:0.07, size:3, gravity:-0.05, upBias:1 });
+            SFX.meritPickup && SFX.meritPickup();
             meritPickups.splice(i, 1);
         }
     }
@@ -8266,7 +8300,7 @@ class Game {
                         const R = 150;
                         let hitCount = 0, heal = 0;
                         spawnParticles(ally.x, ally.y-30, 20, { color:'#ffee44', speed:8, decay:0.04, size:3.5 });
-                        SFX.shoot();
+                        SFX.bladeSpin && SFX.bladeSpin();
                         for (const e of nearby) {
                             const edx = e.x - ally.x, edy = e.y - ally.y;
                             const d = Math.sqrt(edx*edx+edy*edy);

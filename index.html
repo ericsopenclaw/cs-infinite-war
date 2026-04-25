@@ -283,6 +283,19 @@ const SFX = {
     },
 };
 
+// 同音冷卻：避免霰彈/連環命中時短時間內重複建大量 audio node 造成 GC 卡頓
+const _SFX_LAST = {};
+const _SFX_COOLDOWN_MS = 30;
+for (const _k of Object.keys(SFX)) {
+    const _orig = SFX[_k];
+    SFX[_k] = function() {
+        const _now = performance.now();
+        if (_now - (_SFX_LAST[_k] || 0) < _SFX_COOLDOWN_MS) return;
+        _SFX_LAST[_k] = _now;
+        return _orig.apply(this, arguments);
+    };
+}
+
 // ============================================================
 // WEAPON DEFINITIONS
 // ============================================================
@@ -13069,6 +13082,24 @@ window.addEventListener('keydown', e => {
 // ============================================================
 // MAIN GAME LOOP
 // ============================================================
+// 臨時 FPS 顯示（debug，下個 commit 會移掉）
+const _FPS_BUF = [];
+function _drawFpsOverlay(timestamp) {
+    _FPS_BUF.push(timestamp);
+    while (_FPS_BUF.length && _FPS_BUF[0] < timestamp - 1000) _FPS_BUF.shift();
+    const fps = _FPS_BUF.length;
+    ctx.save();
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.globalAlpha = 0.92; ctx.shadowBlur = 0;
+    ctx.font = 'bold 13px Courier New';
+    ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(CW - 70, 4, 64, 18);
+    ctx.fillStyle = fps >= 50 ? '#88ff88' : fps >= 30 ? '#ffcc44' : '#ff5544';
+    ctx.fillText(`${fps} FPS`, CW - 10, 6);
+    ctx.restore();
+}
+
 function loop(timestamp) {
     requestAnimationFrame(loop);
 
@@ -13097,6 +13128,8 @@ function loop(timestamp) {
         drawMenuCursor(menuMouseX, menuMouseY);
         ctx.restore();
     }
+
+    _drawFpsOverlay(timestamp);
 }
 
 requestAnimationFrame(loop);

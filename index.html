@@ -13083,6 +13083,7 @@ window.addEventListener('keydown', e => {
 // MAIN GAME LOOP
 // ============================================================
 // 臨時 FPS 顯示（debug，下個 commit 會移掉）
+// 放畫面正中上方避免被 HTML Tab/ESC 按鈕蓋住
 const _FPS_BUF = [];
 function _drawFpsOverlay(timestamp) {
     _FPS_BUF.push(timestamp);
@@ -13090,13 +13091,16 @@ function _drawFpsOverlay(timestamp) {
     const fps = _FPS_BUF.length;
     ctx.save();
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    ctx.globalAlpha = 0.92; ctx.shadowBlur = 0;
-    ctx.font = 'bold 13px Courier New';
-    ctx.textAlign = 'right'; ctx.textBaseline = 'top';
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillRect(CW - 70, 4, 64, 18);
+    ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+    const boxW = 140, boxH = 36, x = (CW - boxW) / 2, y = 100;
+    ctx.fillStyle = 'rgba(0,0,0,0.85)';
+    ctx.fillRect(x, y, boxW, boxH);
+    ctx.strokeStyle = '#44ff88'; ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, boxW, boxH);
+    ctx.font = 'bold 22px Courier New';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = fps >= 50 ? '#88ff88' : fps >= 30 ? '#ffcc44' : '#ff5544';
-    ctx.fillText(`${fps} FPS`, CW - 10, 6);
+    ctx.fillText(`${fps} FPS`, x + boxW/2, y + boxH/2);
     ctx.restore();
 }
 

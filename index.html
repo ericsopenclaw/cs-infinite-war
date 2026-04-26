@@ -8383,9 +8383,11 @@ class Game {
                 }
                 if (ally.jumpTimer > 0) ally.jumpTimer -= dt;
 
-                // ── 跟丟救援：地形 / AI 卡死且嚴重落後時瞬移歸隊 ──
-                // 條件 A：落後 >400px 且過去 2.5s 水平位移 <30px（被水/障礙物/willFall 卡住）
-                // 條件 B：落後 >900px（已徹底退出畫面）
+                // ── 跟丟救援：僅當隊友已退到畫面外（左方）才瞬移；畫面內看得到 → 永不瞬移
+                // 觀感原則：玩家在螢幕中央，看得見的隊友卡住是玩家可介入的問題（等他、繞回去）；
+                //           螢幕外脫隊則無從目視，瞬移到畫面左緣讓他從左方自然追入即可。
+                // 條件 A：已脫螢幕（ally.x < camera.x - 50）且卡死 >1.5s（位移 <30px / frame）
+                // 條件 B：已脫螢幕且落後極遠（-dx > 1100px，約半個螢幕外）
                 ally._teleportCD = Math.max(0, (ally._teleportCD || 0) - dt);
                 const _progressDelta = Math.abs(ally.x - (ally._lastProgressX ?? ally.x));
                 if (_progressDelta > 30) {
@@ -8394,21 +8396,23 @@ class Game {
                 } else if (dx < -300) {
                     ally._stuckTimer = (ally._stuckTimer || 0) + dt;
                 }
-                const _offscreenBehind = (-dx) > 900;
-                const _stuckBehind = (ally._stuckTimer || 0) > 2500 && (-dx) > 400;
-                if ((_offscreenBehind || _stuckBehind) && ally._teleportCD <= 0) {
-                    const tpX = playerX - 80 - ai * 24;
+                const _camLeft = this.camera.x;
+                const _offScreenLeft = ally.x < _camLeft - 50;
+                const _stuckOffScreen = _offScreenLeft && (ally._stuckTimer || 0) > 1500;
+                const _farOffScreen   = _offScreenLeft && (-dx) > 1100;
+                if ((_stuckOffScreen || _farOffScreen) && ally._teleportCD <= 0) {
+                    const tpX = _camLeft + 50 + ai * 30; // 畫面左緣稍內，錯位
                     const tpY = playerY - 5;
-                    spawnParticles(ally.x, ally.y - 25, 12, { color:'#88ddff', speed:6, decay:0.05, size:3 });
+                    // 落腳處粒子（隊友從畫面左方「衝入」的視覺暗示，原位置不噴粒子避免畫面外無意義）
                     ally.x = tpX;
                     ally.y = tpY;
                     ally.vx = 0; ally.vy = 0;
                     ally.onGround = false;
-                    spawnParticles(tpX, tpY - 25, 16, { color:'#88ddff', speed:6, decay:0.04, size:3 });
-                    floatingTexts.push({ x: tpX, y: tpY - 60, text: '⚡ 歸隊', life: 1.0, color: '#88ddff' });
+                    spawnParticles(tpX, tpY - 25, 14, { color:'#88ddff', speed:5, decay:0.05, size:2.5 });
+                    floatingTexts.push({ x: tpX, y: tpY - 55, text: '⚡ 歸隊', life: 0.9, color: '#88ddff' });
                     ally._stuckTimer = 0;
                     ally._lastProgressX = tpX;
-                    ally._teleportCD = 5000;
+                    ally._teleportCD = 3000;
                 }
 
                 // ── 角色專屬能力（根據隊友角色觸發對應技能）──

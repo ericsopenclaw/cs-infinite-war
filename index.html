@@ -4732,6 +4732,7 @@ const input = {
     reload: false, grenade: false,
     skill1: false, skill2: false, skill3: false,
     weaponSwitch: -1,
+    squadCommand: -1, // 軍團指令：0=跟隨 1=散開 2=集火（軍團模式中由 1/2/3 觸發，覆蓋武器切換）
 };
 
 const keyMap = {};
@@ -4765,7 +4766,14 @@ window.addEventListener('keydown', e => {
         if (!keyMap['_prevSpace']) { input.jumpPressed = true; keyMap['_prevSpace'] = true; }
     }
     const num = {'Digit1':0,'Digit2':1,'Digit3':2,'Digit4':3,'Digit5':4}[e.code];
-    if (num !== undefined) input.weaponSwitch = num;
+    if (num !== undefined) {
+        // 軍團模式：1/2/3 改為發送指令；4/5 仍切武器（玩家在軍團模式可用滾輪切武器）
+        if (game && game.mode === 'squad' && game.state === 'playing' && num <= 2) {
+            input.squadCommand = num;
+        } else {
+            input.weaponSwitch = num;
+        }
+    }
     e.preventDefault();
 });
 window.addEventListener('keyup', e => {
@@ -6675,6 +6683,27 @@ function drawHUD(player, bots, cam, gameRef) {
         ctx.fillStyle = '#1a4a7a'; ctx.fillRect(allyPanelX, allyPanelY, 268, 2);
         ctx.font = 'bold 11px Courier New'; ctx.fillStyle = '#4488bb'; ctx.textAlign = 'left';
         ctx.fillText('🔰 SQUAD', allyPanelX + 6, allyPanelY + 14);
+        // 軍團指令模式顯示（D1）：右側顯示 [1]跟隨 [2]散開 [3]集火，當前模式高亮
+        {
+            const _curCmd = (game && game._squadCommand) || 'follow';
+            const _modeBtns = [
+                { key:'1', label:'跟隨', mode:'follow',   col:'#44ddff' },
+                { key:'2', label:'散開', mode:'disperse', col:'#ffcc44' },
+                { key:'3', label:'集火', mode:'focus',    col:'#ff5566' },
+            ];
+            ctx.font = 'bold 10px Courier New'; ctx.textAlign = 'right';
+            let _bx = allyPanelX + 268 - 6;
+            for (let _bi = _modeBtns.length - 1; _bi >= 0; _bi--) {
+                const _b = _modeBtns[_bi];
+                const _act = _curCmd === _b.mode;
+                ctx.fillStyle = _act ? _b.col : '#445566';
+                if (_act) { ctx.shadowColor = _b.col; ctx.shadowBlur = 6; }
+                ctx.fillText(`[${_b.key}]${_b.label}`, _bx, allyPanelY + 14);
+                ctx.shadowBlur = 0;
+                _bx -= 56;
+            }
+            ctx.textAlign = 'left';
+        }
         _squadList.forEach((ally, ai) => {
             const ay = allyPanelY + allyHdrH + ai * allyRowH;
             const aHpPct = ally.dead ? 0 : Math.max(0, ally.hp / (ally._maxHp || 100));
@@ -7602,6 +7631,9 @@ class Game {
         // ── 生成 Bot ──
         this.bots = [];
         this.allyBots = []; // CT 隊友（軍團模式）
+        // 軍團指令系統（D1）：'follow' = 緊湊陣型 / 'disperse' = 拉開抗 AOE / 'focus' = 集火 _focusTarget
+        this._squadCommand = 'follow';
+        this._focusTarget = null;
 
         // ── 軍團模式：生成 4 名強力隊友（從其他角色隨機選取）──
         if (this.mode === 'squad') {
@@ -7924,6 +7956,53 @@ class Game {
         // 商店：按住 Shift 開啟，放開關閉
         this.shopOpen = input.shopKey;
 
+        // 軍團指令處理（D1：1/2/3 → follow/disperse/focus）
+        if (input.squadCommand >= 0 && this.mode === 'squad') {
+            const _cmd = input.squadCommand;
+            input.squadCommand = -1;
+            const _player = this.player;
+            if (_cmd === 2) {
+                // 集火：找前方最近的活敵；BOSS > 菁英 > 普通
+                const _facing = _player.facing || 1;
+                const _cands = this.bots.filter(e => !e.dead &&
+                    (e.x - _player.x) * _facing > 0 &&
+                    Math.abs(e.x - _player.x) < 700 &&
+                    Math.abs(e.y - _player.y) < 280);
+                let _target = null;
+                if (_cands.length > 0) {
+                    const _byDist = (a, b) => Math.abs(a.x - _player.x) - Math.abs(b.x - _player.x);
+                    const _bosses = _cands.filter(e => e.isBoss);
+                    const _elites = _cands.filter(e => e.isElite && !e.isBoss);
+                    if (_bosses.length > 0) _target = _bosses.sort(_byDist)[0];
+                    else if (_elites.length > 0) _target = _elites.sort(_byDist)[0];
+                    else _target = _cands.sort(_byDist)[0];
+                }
+                if (_target) {
+                    this._squadCommand = 'focus';
+                    this._focusTarget = _target;
+                    const _tag = _target.isBoss ? '集火 BOSS!' : (_target.isElite ? '集火 菁英!' : '集火!');
+                    this.allyBots.forEach(a => { if (!a.dead) floatingTexts.push({ x: a.x, y: a.y - 60, text: _tag, life: 1.0, color:'#ff5566' }); });
+                    if (audioEnabled && SFX.carouselLock) SFX.carouselLock();
+                } else {
+                    floatingTexts.push({ x: _player.x, y: _player.y - 80, text:'⚠ 無目標', life: 1.0, color:'#ffaa44' });
+                    if (audioEnabled && SFX.carouselScrape) SFX.carouselScrape();
+                }
+            } else {
+                const _newMode = _cmd === 0 ? 'follow' : 'disperse';
+                const _label = _cmd === 0 ? '跟隨!' : '散開!';
+                const _color = _cmd === 0 ? '#44ddff' : '#ffcc44';
+                this._squadCommand = _newMode;
+                this._focusTarget = null;
+                this.allyBots.forEach(a => { if (!a.dead) floatingTexts.push({ x: a.x, y: a.y - 60, text: _label, life: 1.0, color: _color }); });
+                if (audioEnabled && SFX.carouselLock) SFX.carouselLock();
+            }
+        }
+        // 集火目標死亡 → 自動回跟隨
+        if (this._squadCommand === 'focus' && (!this._focusTarget || this._focusTarget.dead)) {
+            this._squadCommand = 'follow';
+            this._focusTarget = null;
+        }
+
         // 玩家武器切換
         if (input.weaponSwitch >= 0) {
             this.player.switchWeapon(input.weaponSwitch);
@@ -8032,11 +8111,20 @@ class Game {
                 return 'support';
             };
             // 陣型偏移（相對玩家 x）
+            const _squadCmd = this._squadCommand || 'follow';
             const formationOffset = (role, idx) => {
                 // idx 是該 role 群組內的序號，多個同 role 時錯開
-                if (role === 'tank')    return 70 + idx * 50;   // 玩家右前 70~170
-                if (role === 'support') return -10 + idx * 40;  // 玩家周圍 -10~70
-                return -80 + idx * -40;                          // 後方 -80~-160
+                let base;
+                if (role === 'tank')         base = 70 + idx * 50;   // 玩家右前 70~170
+                else if (role === 'support') base = -10 + idx * 40;  // 玩家周圍 -10~70
+                else                          base = -80 + idx * -40; // 後方 -80~-160
+                // 散開模式：×2.2 + 硬上限 ±380（避免推出畫面外，保證玩家螢幕中心可見）
+                if (_squadCmd === 'disperse') {
+                    const target = base * 2.2;
+                    const cap = 380;
+                    return Math.sign(target) * Math.min(Math.abs(target), cap);
+                }
+                return base;
             };
             // 先分類計算各 role 的序號
             const roleIdxMap = { tank: 0, support: 0, ranged: 0 };
@@ -8094,10 +8182,13 @@ class Game {
                 const forwardEnemies = enemies.filter(e =>
                     e.x > playerX - 150 && Math.abs(e.x - ally.x) < 500
                 );
-                const nearestEnemy = forwardEnemies.length > 0
+                let nearestEnemy = forwardEnemies.length > 0
                     ? forwardEnemies.reduce((a, b) =>
                         Math.abs(a.x - ally.x) < Math.abs(b.x - ally.x) ? a : b)
                     : null;
+                // 集火模式：強制鎖定 _focusTarget（即使較遠也視為主要交戰目標）
+                const _focusOn = _squadCmd === 'focus' && this._focusTarget && !this._focusTarget.dead;
+                if (_focusOn) nearestEnemy = this._focusTarget;
 
                 let desiredDir = 0;
                 let speedMult = 1.0;
@@ -8137,9 +8228,9 @@ class Game {
                     } else {
                         desiredDir = 0; // 原地射擊
                     }
-                    // 超出陣型限制時拉回（除了 tank 可以衝前）
-                    const maxAhead = role === 'tank' ? 220 : role === 'support' ? 120 : 20;
-                    const maxBehind = role === 'ranged' ? -200 : -60;
+                    // 超出陣型限制時拉回（除了 tank 可以衝前；集火模式放寬以便追擊遠處目標）
+                    const maxAhead = _focusOn ? 800 : (role === 'tank' ? 220 : role === 'support' ? 120 : 20);
+                    const maxBehind = _focusOn ? -300 : (role === 'ranged' ? -200 : -60);
                     if (desiredDir > 0 && dx > maxAhead) desiredDir = 0;
                     if (desiredDir < 0 && dx < maxBehind) desiredDir = 0;
                 }

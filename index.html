@@ -8065,7 +8065,21 @@ class Game {
                 if (ally.dead) continue;
                 for (const wz of waterZones) {
                     if (ally.x >= wz.x && ally.x <= wz.x + wz.w && ally.y >= wz.y) {
-                        ally.hp = 0; ally.die(null); break;
+                        // 不再立斃：落水 = 觸發救援瞬移（地形 AI 算錯彈道也不會白白損隊）
+                        const tpX = this.player.x - 80;
+                        const tpY = this.player.y - 5;
+                        spawnParticles(ally.x, ally.y, 14, { color:'#88ccff', speed:5, decay:0.04, size:3 });
+                        ally.x = tpX; ally.y = tpY;
+                        ally.vx = 0; ally.vy = 0;
+                        ally.onGround = false;
+                        if ((ally._teleportCD || 0) <= 0) {
+                            spawnParticles(tpX, tpY - 25, 16, { color:'#88ddff', speed:6, decay:0.04, size:3 });
+                            floatingTexts.push({ x: tpX, y: tpY - 60, text:'⚡ 落水歸隊', life: 1.2, color:'#88ddff' });
+                            ally._teleportCD = 3000;
+                        }
+                        ally._stuckTimer = 0;
+                        ally._lastProgressX = tpX;
+                        break;
                     }
                 }
             }
@@ -8248,6 +8262,32 @@ class Game {
                     ally.facing = desiredDir;
                 } else {
                     ally.vx *= 0.5;
+                }
+
+                // ── 站在移動船板上：邊緣保護 ──
+                // 若隊友踩在會橫向移動的平台（axis === 'x'，例：海戰區船隻）上，
+                // 且 desiredDir 會把 ally 推離船邊但前方無可跳的下一塊落腳點 →
+                // 把 vx 砍掉，乖乖讓船帶他走，等下一次船板靠近再跳
+                if (ally.onGround && ally.vx !== 0) {
+                    const _onMP = movingPlatforms.find(mp =>
+                        mp.axis === 'x' &&
+                        Math.abs(ally.y - mp.rect.y) < 12 &&
+                        ally.x >= mp.rect.x - 4 && ally.x <= mp.rect.x + mp.rect.w + 4
+                    );
+                    if (_onMP) {
+                        const _pr = _onMP.rect;
+                        const _vDir = Math.sign(ally.vx);
+                        const _nextX = ally.x + ally.vx;
+                        const _wouldLeave = _vDir > 0 ? _nextX > _pr.x + _pr.w - 4 : _nextX < _pr.x + 4;
+                        if (_wouldLeave) {
+                            const _nextLanding = jumpLandingAvailable(_vDir);
+                            // 沒下一個落腳點 → 不要走出邊；let boat 帶；等水域處理觸發跳
+                            // 有落腳點 → 留 vx 給下方水域處理算跳躍力道
+                            if (_nextLanding <= 0 || _nextLanding > 380) {
+                                ally.vx = 0;
+                            }
+                        }
+                    }
                 }
 
                 // ── 水域處理（在基礎移動之後，可完全覆蓋）──

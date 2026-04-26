@@ -7677,10 +7677,11 @@ class Game {
                 if (cDef.passiveBladeLifesteal) ally.passiveBladeLifesteal = cDef.passiveBladeLifesteal;
                 // 技能冷卻計時器（角色專屬能力用）
                 ally._allyAbilityCD = 8000 + i * 2000; // 錯開初始冷卻避免同時施放
-                // 跟丟救援用（每幀記錄水平位移；卡死過久且嚴重落後 → 瞬移歸隊）
+                // 跟丟救援用：每幀記錄位移與脫螢時長
                 ally._stuckTimer = 0;
                 ally._lastProgressX = ally.x;
                 ally._teleportCD = 0;
+                ally._offScreenT = 0; // 脫離畫面累積時間（用於模擬「後方戰鬥」延遲）
                 this.allyBots.push(ally);
             }
         }
@@ -8383,11 +8384,13 @@ class Game {
                 }
                 if (ally.jumpTimer > 0) ally.jumpTimer -= dt;
 
-                // ── 跟丟救援：僅當隊友已退到畫面外（左方）才瞬移；畫面內看得到 → 永不瞬移
-                // 觀感原則：玩家在螢幕中央，看得見的隊友卡住是玩家可介入的問題（等他、繞回去）；
-                //           螢幕外脫隊則無從目視，瞬移到畫面左緣讓他從左方自然追入即可。
-                // 條件 A：已脫螢幕（ally.x < camera.x - 50）且卡死 >1.5s（位移 <30px / frame）
-                // 條件 B：已脫螢幕且落後極遠（-dx > 1100px，約半個螢幕外）
+                // ── 跟丟救援：分階段觀感
+                // 觀感原則：玩家在螢幕中央。畫面內隊友卡住 → 玩家看得到、自己介入；
+                //           畫面外脫隊 → 視為「在後方殘餘敵人纏鬥中」，要給足戰鬥時間感再讓他追上。
+                // 階段：
+                //   0 ~ 2.5s 脫螢：絕不瞬移（戰鬥剛開始）
+                //   2.5 ~ 8s 脫螢：若身邊沒近敵 且 卡死 >1.5s 或 落後 >1500px → 瞬移；身邊還有敵人 → 繼續等
+                //   > 8s 脫螢：強制瞬移（不該再讓玩家等下去）
                 ally._teleportCD = Math.max(0, (ally._teleportCD || 0) - dt);
                 const _progressDelta = Math.abs(ally.x - (ally._lastProgressX ?? ally.x));
                 if (_progressDelta > 30) {
@@ -8398,12 +8401,26 @@ class Game {
                 }
                 const _camLeft = this.camera.x;
                 const _offScreenLeft = ally.x < _camLeft - 50;
-                const _stuckOffScreen = _offScreenLeft && (ally._stuckTimer || 0) > 1500;
-                const _farOffScreen   = _offScreenLeft && (-dx) > 1100;
-                if ((_stuckOffScreen || _farOffScreen) && ally._teleportCD <= 0) {
+                if (_offScreenLeft) {
+                    ally._offScreenT = (ally._offScreenT || 0) + dt;
+                } else {
+                    ally._offScreenT = 0;
+                }
+                const _rearFightingNearby = _offScreenLeft && this.bots.some(b =>
+                    !b.dead && Math.abs(b.x - ally.x) < 350 && Math.abs(b.y - ally.y) < 200
+                );
+                const _minDelayMet = (ally._offScreenT || 0) > 2500;
+                const _hardLimit   = (ally._offScreenT || 0) > 8000;
+                const _stuckOff    = _offScreenLeft && (ally._stuckTimer || 0) > 1500;
+                const _farOff      = _offScreenLeft && (-dx) > 1500;
+                let _shouldRescue = false;
+                if (_offScreenLeft && ally._teleportCD <= 0) {
+                    if (_hardLimit)                                          _shouldRescue = true;
+                    else if (_minDelayMet && !_rearFightingNearby)           _shouldRescue = (_stuckOff || _farOff);
+                }
+                if (_shouldRescue) {
                     const tpX = _camLeft + 50 + ai * 30; // 畫面左緣稍內，錯位
                     const tpY = playerY - 5;
-                    // 落腳處粒子（隊友從畫面左方「衝入」的視覺暗示，原位置不噴粒子避免畫面外無意義）
                     ally.x = tpX;
                     ally.y = tpY;
                     ally.vx = 0; ally.vy = 0;
@@ -8412,6 +8429,7 @@ class Game {
                     floatingTexts.push({ x: tpX, y: tpY - 55, text: '⚡ 歸隊', life: 0.9, color: '#88ddff' });
                     ally._stuckTimer = 0;
                     ally._lastProgressX = tpX;
+                    ally._offScreenT = 0;
                     ally._teleportCD = 3000;
                 }
 

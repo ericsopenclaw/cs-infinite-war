@@ -8098,7 +8098,9 @@ class Game {
             });
 
             this.allyBots.forEach(ally => {
-                if (!ally.dead) ally.update(dt, this.allCharacters, this.bots.filter(b => !b.dead));
+                // 不可加 if (!ally.dead) ── 死亡後仍需呼叫 update 以推進 dyingPhase 1→2→3 倒地動畫；
+                // Bot.update 與 Character.update 內部會在 dead 狀態走簡化分支（重力 + 倒地 + 淡出）並提前 return
+                ally.update(dt, this.allCharacters, this.bots.filter(b => !b.dead));
             });
             // ── 隊友智能跟隨：角色定位陣型 + 快速跟上玩家 ──
             // 角色定位分類

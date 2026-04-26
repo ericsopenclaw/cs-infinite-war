@@ -1647,6 +1647,8 @@ function updateBullets(characters) {
             if (ch instanceof Player && ch.ghostCloak) dmg *= 0.5;
             // FOXTROT 鋼鐵意志：受傷降至20%
             if (ch instanceof Player && ch._charDef && ch._charDef.id === 'foxtrot' && (ch.skillTimer&&ch.skillTimer.w||0) > 0) dmg *= 0.30;
+            // 衝鋒模式（D1）：squad 全員受傷 ×0.85
+            if (game && game._squadCommand === 'charge' && (ch instanceof Player || ch.isSquadAlly)) dmg *= 0.85;
             const actualDmg = Math.round(Math.min(dmg, ch.hp)); // 上限為剩餘HP
             ch.hp -= dmg;
             ch.lastHitTime = Date.now();
@@ -2297,6 +2299,12 @@ class Character {
             if (cid === 'echo' && this.explosiveRounds > 0) {
                 def = Object.assign({}, def, { explosive: true });
                 this.explosiveRounds--;
+            }
+        }
+        // 衝鋒模式（D1）：squad 全員出傷 ×1.2
+        if (game && game._squadCommand === 'charge' && (this instanceof Player || this.isSquadAlly)) {
+            if (typeof def.damage === 'number') {
+                def = Object.assign({}, def, { damage: Math.round(def.damage * 1.2) });
             }
         }
 
@@ -3766,8 +3774,10 @@ class Player extends Character {
             const maxHp = this._maxHp || (this._charDef ? this._charDef.hp : 400);
             this.hp = Math.min(maxHp, this.hp + 15 * dt / 1000);
         }
+        // 衝鋒模式（D1 模式 4）：玩家速度 ×1.4
+        const _chargeMult = (game && game._squadCommand === 'charge') ? 1.4 : 1.0;
         const sp = this.speed * def.speedMult
-                 * (this.shielding ? 0.45 : 1) * mudMult * skillSpeedMult; // 舉盾減速 + 泥濘減速 + 技能加速
+                 * (this.shielding ? 0.45 : 1) * mudMult * skillSpeedMult * _chargeMult; // 舉盾減速 + 泥濘減速 + 技能加速 + 衝鋒
 
         // ── 移動（Lerp 直達目標速度，手感滑順）──
         if (this.gunnerMode) {
@@ -4767,8 +4777,8 @@ window.addEventListener('keydown', e => {
     }
     const num = {'Digit1':0,'Digit2':1,'Digit3':2,'Digit4':3,'Digit5':4}[e.code];
     if (num !== undefined) {
-        // 軍團模式：1/2/3 改為發送指令；4/5 仍切武器（玩家在軍團模式可用滾輪切武器）
-        if (game && game.mode === 'squad' && game.state === 'playing' && num <= 2) {
+        // 軍團模式：1/2/3/4 改為發送指令；5 仍切武器（玩家在軍團模式可用滾輪切武器）
+        if (game && game.mode === 'squad' && game.state === 'playing' && num <= 3) {
             input.squadCommand = num;
         } else {
             input.weaponSwitch = num;
@@ -6683,24 +6693,34 @@ function drawHUD(player, bots, cam, gameRef) {
         ctx.fillStyle = '#1a4a7a'; ctx.fillRect(allyPanelX, allyPanelY, 268, 2);
         ctx.font = 'bold 11px Courier New'; ctx.fillStyle = '#4488bb'; ctx.textAlign = 'left';
         ctx.fillText('🔰 SQUAD', allyPanelX + 6, allyPanelY + 14);
-        // 軍團指令模式顯示（D1）：右側顯示 [1]跟隨 [2]散開 [3]集火，當前模式高亮
+        // 軍團指令模式顯示（D1）：右側 4 鍵 [1]跟隨 [2]防禦 [3]集火 [4]衝鋒，當前模式高亮
         {
             const _curCmd = (game && game._squadCommand) || 'follow';
+            const _chargeCDOn = game && game._chargeCD > 0 && _curCmd !== 'charge';
             const _modeBtns = [
-                { key:'1', label:'跟隨', mode:'follow',   col:'#44ddff' },
-                { key:'2', label:'散開', mode:'disperse', col:'#ffcc44' },
-                { key:'3', label:'集火', mode:'focus',    col:'#ff5566' },
+                { key:'1', label:'跟隨', mode:'follow', col:'#44ddff' },
+                { key:'2', label:'防禦', mode:'defend', col:'#ffcc44' },
+                { key:'3', label:'集火', mode:'focus',  col:'#ff5566' },
+                { key:'4', label:'衝鋒', mode:'charge', col:'#ff8844' },
             ];
-            ctx.font = 'bold 10px Courier New'; ctx.textAlign = 'right';
+            ctx.font = 'bold 9px Courier New'; ctx.textAlign = 'right';
             let _bx = allyPanelX + 268 - 6;
             for (let _bi = _modeBtns.length - 1; _bi >= 0; _bi--) {
                 const _b = _modeBtns[_bi];
                 const _act = _curCmd === _b.mode;
-                ctx.fillStyle = _act ? _b.col : '#445566';
-                if (_act) { ctx.shadowColor = _b.col; ctx.shadowBlur = 6; }
-                ctx.fillText(`[${_b.key}]${_b.label}`, _bx, allyPanelY + 14);
-                ctx.shadowBlur = 0;
-                _bx -= 56;
+                // 衝鋒按鈕 + 冷卻中 → 灰色帶冷卻倒數，視覺提示按了沒用
+                if (_b.mode === 'charge' && _chargeCDOn) {
+                    ctx.fillStyle = '#664433';
+                    ctx.fillText(`[${_b.key}]CD${(game._chargeCD/1000).toFixed(0)}s`, _bx, allyPanelY + 14);
+                } else {
+                    ctx.fillStyle = _act ? _b.col : '#445566';
+                    if (_act) { ctx.shadowColor = _b.col; ctx.shadowBlur = _b.mode === 'charge' ? 10 : 6; }
+                    let _txt = `[${_b.key}]${_b.label}`;
+                    if (_act && _b.mode === 'charge') _txt = `[${_b.key}]衝${(game._chargeT/1000).toFixed(1)}s`;
+                    ctx.fillText(_txt, _bx, allyPanelY + 14);
+                    ctx.shadowBlur = 0;
+                }
+                _bx -= 50;
             }
             ctx.textAlign = 'left';
         }
@@ -7637,6 +7657,9 @@ class Game {
         // 後方軟牆：cleanup 過的最深邊界 + 200px 安全帶；玩家/角色物理 update 後 clamp 到這個 x 以上，避免走進 void
         this._rearWallX = -Infinity;
         this._rearWallWarned = 0;
+        // 衝鋒模式（D1 模式 4）：按一下衝 7 秒、扣 8 軍功、6 秒冷卻
+        this._chargeT  = 0;  // 剩餘衝鋒毫秒；>0 = 衝鋒中
+        this._chargeCD = 0;  // 冷卻毫秒；>0 = 不能再衝
 
         // ── 軍團模式：生成 4 名強力隊友（從其他角色隨機選取）──
         if (this.mode === 'squad') {
@@ -7960,7 +7983,7 @@ class Game {
         // 商店：按住 Shift 開啟，放開關閉
         this.shopOpen = input.shopKey;
 
-        // 軍團指令處理（D1：1/2/3 → follow/disperse/focus）
+        // 軍團指令處理（D1：1/2/3/4 → follow/defend/focus/charge）
         if (input.squadCommand >= 0 && this.mode === 'squad') {
             const _cmd = input.squadCommand;
             input.squadCommand = -1;
@@ -7991,15 +8014,51 @@ class Game {
                     floatingTexts.push({ x: _player.x, y: _player.y - 80, text:'⚠ 無目標', life: 1.0, color:'#ffaa44' });
                     if (audioEnabled && SFX.carouselScrape) SFX.carouselScrape();
                 }
+            } else if (_cmd === 3) {
+                // 衝鋒：扣 8 軍功、衝 7 秒、結束後 6 秒冷卻
+                const _CHARGE_COST = 8;
+                const _CHARGE_DUR  = 7000;
+                if (this._squadCommand === 'charge') {
+                    // 衝鋒中再按 4 → 無效（提示）
+                    floatingTexts.push({ x: _player.x, y: _player.y - 80, text:'衝鋒中…', life: 0.8, color:'#ffaa44' });
+                } else if (this._chargeCD > 0) {
+                    floatingTexts.push({ x: _player.x, y: _player.y - 80, text:`⚠ 冷卻 ${(this._chargeCD/1000).toFixed(1)}s`, life: 1.0, color:'#ff6644' });
+                    if (audioEnabled && SFX.carouselScrape) SFX.carouselScrape();
+                } else if (this.merit < _CHARGE_COST) {
+                    floatingTexts.push({ x: _player.x, y: _player.y - 80, text:`⚠ 軍功不足（需 ${_CHARGE_COST}）`, life: 1.2, color:'#ff6644' });
+                    if (audioEnabled && SFX.carouselScrape) SFX.carouselScrape();
+                } else {
+                    this.merit -= _CHARGE_COST;
+                    this._squadCommand = 'charge';
+                    this._focusTarget = null;
+                    this._chargeT = _CHARGE_DUR;
+                    this.allyBots.forEach(a => { if (!a.dead) floatingTexts.push({ x: a.x, y: a.y - 70, text:'💨 衝啊!', life: 1.0, color:'#ff8844' }); });
+                    floatingTexts.push({ x: _player.x, y: _player.y - 90, text:`💨 衝鋒！ -${_CHARGE_COST} 軍功`, life: 1.5, color:'#ff8844', big: true });
+                    if (audioEnabled && SFX.carouselLock) SFX.carouselLock();
+                }
             } else {
-                const _newMode = _cmd === 0 ? 'follow' : 'disperse';
-                const _label = _cmd === 0 ? '跟隨!' : '散開!';
+                // _cmd === 0 (follow) or _cmd === 1 (defend，原 disperse 重塑)
+                const _newMode = _cmd === 0 ? 'follow' : 'defend';
+                const _label = _cmd === 0 ? '跟隨!' : '防禦!';
                 const _color = _cmd === 0 ? '#44ddff' : '#ffcc44';
                 this._squadCommand = _newMode;
                 this._focusTarget = null;
                 this.allyBots.forEach(a => { if (!a.dead) floatingTexts.push({ x: a.x, y: a.y - 60, text: _label, life: 1.0, color: _color }); });
                 if (audioEnabled && SFX.carouselLock) SFX.carouselLock();
             }
+        }
+        // 衝鋒計時 + 自動結束
+        if (this._squadCommand === 'charge') {
+            this._chargeT -= dt;
+            if (this._chargeT <= 0) {
+                this._chargeT = 0;
+                this._squadCommand = 'follow';
+                this._chargeCD = 6000;
+                floatingTexts.push({ x: this.player.x, y: this.player.y - 80, text:'衝鋒結束', life: 0.9, color:'#aabbcc' });
+            }
+        } else if (this._chargeCD > 0) {
+            this._chargeCD -= dt;
+            if (this._chargeCD < 0) this._chargeCD = 0;
         }
         // 集火目標死亡 → 自動回跟隨
         if (this._squadCommand === 'focus' && (!this._focusTarget || this._focusTarget.dead)) {
@@ -8132,19 +8191,24 @@ class Game {
             };
             // 陣型偏移（相對玩家 x）
             const _squadCmd = this._squadCommand || 'follow';
+            const _chargeOn = _squadCmd === 'charge';
             const formationOffset = (role, idx) => {
-                // idx 是該 role 群組內的序號，多個同 role 時錯開
-                let base;
-                if (role === 'tank')         base = 70 + idx * 50;   // 玩家右前 70~170
-                else if (role === 'support') base = -10 + idx * 40;  // 玩家周圍 -10~70
-                else                          base = -80 + idx * -40; // 後方 -80~-160
-                // 散開模式：×2.2 + 硬上限 ±380（避免推出畫面外，保證玩家螢幕中心可見）
-                if (_squadCmd === 'disperse') {
-                    const target = base * 2.2;
-                    const cap = 380;
-                    return Math.sign(target) * Math.min(Math.abs(target), cap);
+                // 衝鋒：tank/support 集體往玩家右側緊湊推進；ranged 跟身後不脫節
+                if (_chargeOn) {
+                    if (role === 'tank')    return 60 + idx * 30;   // 玩家右前 60~120
+                    if (role === 'support') return 30 + idx * 30;   // 玩家右側 30~90
+                    return 0 + idx * 30;                             // 玩家身旁 0~60（ranged）
                 }
-                return base;
+                // 防禦：tank 後方掩護、ranged 緊靠玩家躲、support 略前補位
+                if (_squadCmd === 'defend') {
+                    if (role === 'tank')    return -100 - idx * 30; // 玩家後方 -100~-160 掩護
+                    if (role === 'support') return 40 + idx * 30;   // 略前 40~100 補位
+                    return -30 + idx * 10;                           // ranged -30~-10 緊靠玩家
+                }
+                // 預設（跟隨 / 集火）：原始陣型
+                if (role === 'tank')         return 70 + idx * 50;   // 玩家右前 70~170
+                else if (role === 'support') return -10 + idx * 40;  // 玩家周圍 -10~70
+                return -80 + idx * -40;                              // 後方 -80~-160（ranged）
             };
             // 先分類計算各 role 的序號
             const roleIdxMap = { tank: 0, support: 0, ranged: 0 };
@@ -8260,6 +8324,12 @@ class Game {
                     speedMult = 0.9;
                 }
 
+                // 衝鋒：override 戰術停射，全員推進；速度 ×1.4
+                if (_chargeOn) {
+                    desiredDir = 1;
+                    speedMult = 1.4;
+                    urgentCatchUp = true;
+                }
                 // 應用基礎移動
                 if (desiredDir !== 0) {
                     ally.vx = desiredDir * baseSpeed * speedMult;

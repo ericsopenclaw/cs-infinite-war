@@ -88,6 +88,13 @@ ALPHA 青藍、BRAVO 橙、CHARLIE 綠、DELTA 紅、ECHO 紫、FOXTROT 金黃�
 
 ---
 
+### 後方軟牆（防 void）
+- 程序式地圖每 10s `cleanupOldGeometry` 砍掉 `camera.x - 5000` 之外的地形以節省記憶體
+- 一旦砍掉就無法復原（dynamic state 已遺失）→ 玩家若走回去會看到 void
+- 解法：Game 紀錄 `_rearWallX = max(_rearWallX, camera.x - 4800)`（cleanup 邊界 -200px 安全帶）；玩家/角色物理後 clamp `x ≥ _rearWallX`
+- 玩家碰牆時跳「⚠ 戰場邊界 — 已掃蕩區」浮字（2s throttle）
+- 設計理由：DESIGN.md §1 核心 pillar 是推進式壓力，回頭走 5000+px 在玩法上意義有限，硬性限制可避免無效探索與記憶體爆炸的設計衝突
+
 ## 4. 場景系統（SCENE_DEFS）
 
 推進 10,000m+ 會經過 5 個場景，顏色會漸進過渡（lerpColor）：
@@ -186,6 +193,7 @@ HP ×1.20 / 命中率 ×1.15 / 視野 ×1.15 / 25% 激進化
 - [x] 軍團隊友 + KIA 血條保留
 - [x] 軍團跟丟救援（瞬移歸隊）
 - [x] 軍團指令系統（跟隨 / 散開 / 集火 — D1）
+- [x] 後方軟牆（已掃蕩區邊界，防止走進 cleanup void）
 
 ---
 

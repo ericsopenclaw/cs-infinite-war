@@ -7634,6 +7634,9 @@ class Game {
         // 軍團指令系統（D1）：'follow' = 緊湊陣型 / 'disperse' = 拉開抗 AOE / 'focus' = 集火 _focusTarget
         this._squadCommand = 'follow';
         this._focusTarget = null;
+        // 後方軟牆：cleanup 過的最深邊界 + 200px 安全帶；玩家/角色物理 update 後 clamp 到這個 x 以上，避免走進 void
+        this._rearWallX = -Infinity;
+        this._rearWallWarned = 0;
 
         // ── 軍團模式：生成 4 名強力隊友（從其他角色隨機選取）──
         if (this.mode === 'squad') {
@@ -8651,6 +8654,25 @@ class Game {
         if (this._cleanupTimer <= 0 && this.camera.x > 1200) {
             this._cleanupTimer = 10000;
             cleanupOldGeometry(this.camera.x);
+            // 同步更新後方軟牆：cleanup edge - 200 安全帶（cleanup 砍 -5000，牆設在 -4800 給玩家剩 200px 緩衝）
+            this._rearWallX = Math.max(this._rearWallX, this.camera.x - 4800);
+        }
+        // 後方軟牆 clamp：所有活著的角色（玩家、隊友、敵人）都不能走進已 cleanup 的 void
+        if (this._rearWallX > -Infinity) {
+            for (const ch of this.allCharacters) {
+                if (ch.dead) continue;
+                if (ch.x < this._rearWallX) {
+                    ch.x = this._rearWallX;
+                    if (ch.vx < 0) ch.vx = 0;
+                    if (ch === this.player) {
+                        const _now = Date.now();
+                        if (_now - (this._rearWallWarned || 0) > 2000) {
+                            this._rearWallWarned = _now;
+                            floatingTexts.push({ x: ch.x, y: ch.y - 80, text:'⚠ 戰場邊界 — 已掃蕩區', life: 1.2, color:'#ff8844' });
+                        }
+                    }
+                }
+            }
         }
 
         // ── 自動 Bot 生成（生存模式持續生成）──

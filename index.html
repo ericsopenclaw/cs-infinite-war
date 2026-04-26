@@ -1125,7 +1125,7 @@ function generateSpecialTerrain(startX, type) {
 
 // 清除太遠的幾何（節省記憶體）
 function cleanupOldGeometry(minX) {
-    const edge = minX - 2800; // 保留更多後方地形，避免玩家後退時場景消失
+    const edge = minX - 5000; // 保留 ~5000px 後方地形（約 1.5 螢幕回望距離），避免玩家回頭看時場景消失
     platforms = platforms.filter(p => p.x + p.w > edge);
     boxes     = boxes.filter(b => b.x + b.w > edge);
     springs   = springs.filter(s => s.x + s.w > edge);
@@ -8875,16 +8875,16 @@ class Game {
         this.bots = this.bots.filter(b => {
             // 完全消逝
             if (b.dead && b.deathFade <= 0) return false;
-            // 距離玩家太遠的殘敵（後方 3000px 以外）→ 清除以節省效能
-            if (b.x < playerXCache - 3000) return false;
+            // 距離玩家太遠的殘敵（後方 4500px 以外）→ 清除以節省效能
+            // 增大緩衝是為了讓玩家回頭看時敵人還在場上（之前 3000 配合 ~2065 螢幕寬只剩很少回望空間）
+            if (b.x < playerXCache - 4500) return false;
             return true;
         });
-        // 軍團隊友：一般清除，但 _squadRoster 快照在 Game 開始時已保留，
-        // 結算畫面用快照讀取每個原始隊友的最終戰績，所以 allyBots 被濾空無妨。
+        // 軍團隊友：永不依距離淘汰（最多 4 個，無洩漏疑慮；瞬移救援負責位置回收）。
+        // 之前 -3000px 距離濾除會導致玩家衝太快時隊友被直接 GC，瞬移救援都來不及觸發。
+        // _squadRoster 快照在 Game 開始時已保留，結算畫面用快照讀取每個原始隊友的最終戰績。
         const allyBefore = this.allyBots.length;
-        this.allyBots = this.allyBots.filter(a =>
-            !(a.dead && a.deathFade <= 0) && a.x > playerXCache - 3000
-        );
+        this.allyBots = this.allyBots.filter(a => !(a.dead && a.deathFade <= 0));
         // 任何一方減少都要重建 allCharacters 保持 AI 迭代正確
         if (this.bots.length !== before || this.allyBots.length !== allyBefore) {
             this.allCharacters = [this.player, ...this.allyBots, ...this.bots];

@@ -7645,6 +7645,10 @@ class Game {
                 if (cDef.passiveBladeLifesteal) ally.passiveBladeLifesteal = cDef.passiveBladeLifesteal;
                 // 技能冷卻計時器（角色專屬能力用）
                 ally._allyAbilityCD = 8000 + i * 2000; // 錯開初始冷卻避免同時施放
+                // 跟丟救援用（每幀記錄水平位移；卡死過久且嚴重落後 → 瞬移歸隊）
+                ally._stuckTimer = 0;
+                ally._lastProgressX = ally.x;
+                ally._teleportCD = 0;
                 this.allyBots.push(ally);
             }
         }
@@ -8245,6 +8249,34 @@ class Game {
                     }
                 }
                 if (ally.jumpTimer > 0) ally.jumpTimer -= dt;
+
+                // ── 跟丟救援：地形 / AI 卡死且嚴重落後時瞬移歸隊 ──
+                // 條件 A：落後 >400px 且過去 2.5s 水平位移 <30px（被水/障礙物/willFall 卡住）
+                // 條件 B：落後 >900px（已徹底退出畫面）
+                ally._teleportCD = Math.max(0, (ally._teleportCD || 0) - dt);
+                const _progressDelta = Math.abs(ally.x - (ally._lastProgressX ?? ally.x));
+                if (_progressDelta > 30) {
+                    ally._lastProgressX = ally.x;
+                    ally._stuckTimer = 0;
+                } else if (dx < -300) {
+                    ally._stuckTimer = (ally._stuckTimer || 0) + dt;
+                }
+                const _offscreenBehind = (-dx) > 900;
+                const _stuckBehind = (ally._stuckTimer || 0) > 2500 && (-dx) > 400;
+                if ((_offscreenBehind || _stuckBehind) && ally._teleportCD <= 0) {
+                    const tpX = playerX - 80 - ai * 24;
+                    const tpY = playerY - 5;
+                    spawnParticles(ally.x, ally.y - 25, 12, { color:'#88ddff', speed:6, decay:0.05, size:3 });
+                    ally.x = tpX;
+                    ally.y = tpY;
+                    ally.vx = 0; ally.vy = 0;
+                    ally.onGround = false;
+                    spawnParticles(tpX, tpY - 25, 16, { color:'#88ddff', speed:6, decay:0.04, size:3 });
+                    floatingTexts.push({ x: tpX, y: tpY - 60, text: '⚡ 歸隊', life: 1.0, color: '#88ddff' });
+                    ally._stuckTimer = 0;
+                    ally._lastProgressX = tpX;
+                    ally._teleportCD = 5000;
+                }
 
                 // ── 角色專屬能力（根據隊友角色觸發對應技能）──
                 ally._allyAbilityCD = (ally._allyAbilityCD || 0) - dt;

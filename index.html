@@ -4808,15 +4808,8 @@ window.addEventListener('wheel', e => {
         const dir = e.deltaY > 0 ? 1 : -1;
         let idx = (p.currentWeaponIdx + dir + p.weapons.length) % p.weapons.length;
         p.switchWeapon(idx);
-    } else if (!game && menuState === 'main') {
-        // 主選單：滾輪切換單人/軍團模式
-        if (_modeWheelLock <= 0) {
-            menuSelectedMode = menuSelectedMode === 0 ? 1 : 0;
-            _modeVel = e.deltaY > 0 ? 0.28 : -0.28; // 初始脈衝（較大讓啟動快）
-            _modeWheelLock = 500; // 0.5 秒冷卻（更快可連切）
-            if (audioEnabled && typeof SFX !== 'undefined' && SFX.modeScrape) SFX.modeScrape();
-        }
     }
+    // 主選單滾輪：drum 已移除，模式由鎖定後中央卡的按鈕點擊決定，這裡不再切 mode
     e.preventDefault();
 }, { passive: false });
 
@@ -10719,6 +10712,8 @@ let menuHoverChar    = -1;  // 滑鼠懸停的角色索引
 let menuHoverSquad   = false; // 軍團按鈕懸停（舊）
 let menuHoverStart   = false; // 出發按鈕懸停
 let menuHoverMode    = -1;    // 模式分段器 hover (0=solo, 1=squad, -1=none)
+let menuModeBtnHover = -1;    // 鎖定後中央卡的模式按鈕 hover (0=SOLO, 1=SQUAD, -1=none)
+let _menuModeBtnRects = null; // drawCard 鎖定時寫入：{ L: {x,y,w,h}, R: {x,y,w,h} } — click handler 讀
 let menuMouseX = GW / 2;
 let menuMouseY = GH / 2;
 
@@ -10753,22 +10748,19 @@ canvas.addEventListener('mousemove', e => {
     menuMouseY = (e.clientY - rect.top)  * (GH / rect.height);
     // 角色選擇介面 hover
     if (menuState === 'main' && !game) {
-        // 輪播模式：menuHoverChar 由 drawMenu 內的 _centerIdx 同步，此處不需逐卡偵測
-        // 保留 -1 作為「無明確 hover」標記；drawMenu 會覆寫為 centerIdx
-        // 滾輪 hover（位置跟著新卡片尺寸改）
-        const _hcardY = 112, _hcardH = 430;
-        const _drumY = _hcardY + _hcardH + 18;   // = 560
-        const _drumH = 104;
-        const _drumW = 520;
-        const _drumX = GW / 2 - _drumW / 2;
+        // 輪播模式：menuHoverChar 由 drawMenu 內的 _centerIdx 同步
         menuHoverMode = -1;
-        if (menuMouseY >= _drumY && menuMouseY <= _drumY + _drumH &&
-            menuMouseX >= _drumX && menuMouseX <= _drumX + _drumW) {
-            menuHoverMode = menuMouseX < _drumX + _drumW / 2 ? 0 : 1;
-        }
-        // DEPLOY 按鈕已移除（點滾輪中央 = 出發）
         menuHoverStart = false;
         menuHoverSquad = false;
+        // 鎖定後中央卡的 SOLO/SQUAD 按鈕 hover（rect 由 drawCarouselCard 寫入 _menuModeBtnRects）
+        menuModeBtnHover = -1;
+        if (carouselLockT >= 0.95 && _menuModeBtnRects) {
+            const bL = _menuModeBtnRects.L, bR = _menuModeBtnRects.R;
+            if (menuMouseX >= bL.x && menuMouseX <= bL.x + bL.w &&
+                menuMouseY >= bL.y && menuMouseY <= bL.y + bL.h) menuModeBtnHover = 0;
+            else if (menuMouseX >= bR.x && menuMouseX <= bR.x + bR.w &&
+                     menuMouseY >= bR.y && menuMouseY <= bR.y + bR.h) menuModeBtnHover = 1;
+        }
     }
     // Game Over button hover
     if (game && game._menuBtnRect) {
@@ -11943,9 +11935,9 @@ function drawMenu() {
     if (menuState === 'main') {
 
         // ══ 角色輪播（7 張可見 + 中央鎖定特效） ══
-        const centerCardW = 200, centerCardH = 430;
-        const cardPitch   = 190;
-        const cardY2      = 112;
+        const centerCardW = 240, centerCardH = 540;  // 200x430 → 240x540（佔螢幕下方 ~75%）
+        const cardPitch   = 210;
+        const cardY2      = 130;
         const cardW       = centerCardW;  // 供下方 drum 定位使用
         const cardH       = centerCardH;  // 供下方 drum 定位使用
         const startX2     = Math.floor(CW / 2 - centerCardW / 2); // 供外部 hit-test 用
@@ -11968,7 +11960,7 @@ function drawMenu() {
             }
         } else {
             const _normX    = menuMouseX / CW;
-            const _halfDead = 0.30; // 中央 ±30%（共 60%）為靜止區
+            const _halfDead = 0.10; // 中央 ±10%（共 20%）為靜止區（剛好涵蓋新中央卡 240px 寬）
             let _tv = 0;
             if (_normX < 0.5 - _halfDead) {
                 const t = (0.5 - _halfDead - _normX) / (0.5 - _halfDead);
@@ -12236,6 +12228,44 @@ function drawMenu() {
             ctx.lineWidth   = isCenter ? 1.8 : 1.2;
             ctx.stroke();
             ctx.restore();
+
+            // ── LAYER 6：鎖定後的模式選擇按鈕（中央卡且 carouselLockT >= 0.95 才畫）──
+            if (isCenter && carouselLockT >= 0.95) {
+                const _btnH = 60;
+                const _btnY = y0 + chh - _btnH - 10; // 距底 10px
+                const _midX = x0 + cw / 2;
+                const _gap  = 4;
+                const _btnL = { x: x0 + 8,            y: _btnY, w: _midX - 8 - _gap - x0 - 8, h: _btnH };
+                const _btnR = { x: _midX + _gap,      y: _btnY, w: x0 + cw - 8 - _midX - _gap, h: _btnH };
+                const _drawBtn = (rect, label, sub, color, mode) => {
+                    const _hov = menuModeBtnHover === mode;
+                    const _r = 8;
+                    ctx.save();
+                    // 底色
+                    ctx.fillStyle = _hov ? `${color}33` : 'rgba(0,18,38,0.85)';
+                    ctx.beginPath(); ctx.roundRect(rect.x, rect.y, rect.w, rect.h, _r); ctx.fill();
+                    // 描邊 + 發光
+                    ctx.shadowColor = color; ctx.shadowBlur = _hov ? 14 : 6;
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = _hov ? 2.4 : 1.6;
+                    ctx.beginPath(); ctx.roundRect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1, _r); ctx.stroke();
+                    ctx.shadowBlur = 0;
+                    // 主標
+                    ctx.fillStyle = _hov ? '#fff' : color;
+                    ctx.font = `bold ${Math.round(cw * 0.075)}px Courier New`;
+                    ctx.textAlign = 'center';
+                    ctx.fillText(label, rect.x + rect.w / 2, rect.y + rect.h / 2 - 2);
+                    // 副標（英文）
+                    ctx.fillStyle = _hov ? '#ffffffaa' : `${color}99`;
+                    ctx.font = `${Math.round(cw * 0.04)}px Courier New`;
+                    ctx.fillText(sub, rect.x + rect.w / 2, rect.y + rect.h / 2 + 14);
+                    ctx.restore();
+                };
+                _drawBtn(_btnL, '單人作戰', 'SOLO',  '#44ff88', 0);
+                _drawBtn(_btnR, '軍團作戰', 'SQUAD', '#55aaff', 1);
+                // 紀錄 hit-rect（給 click handler 用，世界座標下保持與 drawCard 一致）
+                _menuModeBtnRects = { L: _btnL, R: _btnR };
+            }
         };
 
         // ── C. 繪製 7 張卡（邊緣→中心以確保中央疊在最上） ──
@@ -12659,469 +12689,6 @@ function drawMenu() {
             ctx.restore();
         };
 
-        // ── 模式切換滾輪 (3D drum style, 帶阻尼動畫) ──
-        const btnY3 = cardY2 + cardH + 18;
-        const sc3 = CHAR_ROSTER[menuSelectedChar];
-
-        // ── 阻尼動畫：兼顧速度與手感 ──
-        const targetMode = menuSelectedMode;
-        const diff = targetMode - _modeDisplay;
-        const wasAnimating = Math.abs(diff) > 0.002 || Math.abs(_modeVel) > 0.002;
-        if (wasAnimating) {
-            _modeVel += diff * 0.055;      // 彈簧力增強（更快啟動）
-            _modeVel *= 0.88;               // 阻尼適中
-            _modeDisplay += _modeVel * 0.7;
-            // 快到終點：明顯收尾
-            if (Math.abs(diff) < 0.10) {
-                _modeVel *= 0.70;
-                _modeDisplay += diff * 0.14;
-            }
-            // 極接近：最終卡位
-            if (Math.abs(diff) < 0.025) {
-                _modeVel *= 0.40;
-                _modeDisplay += diff * 0.25;
-            }
-        } else if (_modeWasMoving) {
-            // 剛剛停下：播放金屬卡位音效
-            if (typeof SFX !== 'undefined' && SFX.modeClick) SFX.modeClick();
-        }
-        if (wasAnimating) {
-            _modeDisplay = Math.min(Math.max(_modeDisplay, -0.2), 1.2);
-        } else {
-            _modeDisplay = targetMode;
-            _modeVel = 0;
-        }
-        _modeWasMoving = wasAnimating;
-        if (_modeWheelLock > 0) _modeWheelLock -= 16;
-        // 限制顯示值不會過度超出
-        _modeDisplay = Math.max(-0.2, Math.min(1.2, _modeDisplay));
-        const t = _modeDisplay; // 0..1 連續值
-
-        const drumW = 520, drumH = 104;
-        const drumX = CW/2 - drumW/2;
-        const drumY = btnY3;
-        const drumCX = CW/2, drumCY = drumY + drumH/2;
-        const modeNames  = ['單人作戰', '軍團作戰'];
-        const modeSubs   = ['SOLO  DEPLOYMENT', 'TACTICAL  SQUAD  ×4'];
-        const modeColors = ['#44ff88', '#55aaff'];
-        const modeIcons  = ['👤', '🔰'];
-        // 決定「主顯示」的模式：最接近 t 的那個
-        const onIdx  = t < 0.5 ? 0 : 1;
-        const offIdx = 1 - onIdx;
-        // 動畫進度：0 = 完全在 onIdx，0.5 = 中途，1 = 剛切換完
-        const animPhase = t < 0.5 ? t * 2 : (1 - t) * 2;  // 0~1~0 峰值在 0.5
-        const soloActive = onIdx === 0;
-
-        ctx.save();
-        // ══ 3D 滾輪外殼：帶上下暗帶製造深度感 ══
-        // 整體漸層（中央亮、上下暗，模擬圓柱體曲面反射）
-        const drumBg = ctx.createLinearGradient(drumCX, drumY, drumCX, drumY + drumH);
-        drumBg.addColorStop(0,    'rgba(2,5,10,0.99)');
-        drumBg.addColorStop(0.15, 'rgba(8,14,24,0.99)');
-        drumBg.addColorStop(0.35, 'rgba(18,28,46,0.99)');
-        drumBg.addColorStop(0.5,  'rgba(28,42,66,0.99)');
-        drumBg.addColorStop(0.65, 'rgba(18,28,46,0.99)');
-        drumBg.addColorStop(0.85, 'rgba(8,14,24,0.99)');
-        drumBg.addColorStop(1,    'rgba(2,5,10,0.99)');
-        // 圓角矩形 path
-        const drumPath = () => {
-            const r = 16;
-            ctx.beginPath();
-            ctx.moveTo(drumX + r, drumY);
-            ctx.lineTo(drumX + drumW - r, drumY);
-            ctx.quadraticCurveTo(drumX + drumW, drumY, drumX + drumW, drumY + r);
-            ctx.lineTo(drumX + drumW, drumY + drumH - r);
-            ctx.quadraticCurveTo(drumX + drumW, drumY + drumH, drumX + drumW - r, drumY + drumH);
-            ctx.lineTo(drumX + r, drumY + drumH);
-            ctx.quadraticCurveTo(drumX, drumY + drumH, drumX, drumY + drumH - r);
-            ctx.lineTo(drumX, drumY + r);
-            ctx.quadraticCurveTo(drumX, drumY, drumX + r, drumY);
-            ctx.closePath();
-        };
-        drumPath();
-        ctx.fillStyle = drumBg;
-        ctx.fill();
-
-        // ══ 側邊金屬齒輪（旋轉動畫 + 更精緻的金屬質感） ══
-        const gearRotation = t * Math.PI * 2; // 滾輪位置對應齒輪旋轉角度
-        [[drumX - 18, -1], [drumX + drumW + 18, 1]].forEach(([wx, side]) => {
-            const wh = drumH - 6;
-            const wy = drumY + 3;
-            const wcy = drumY + drumH/2;
-            // 底座（梯形）
-            ctx.fillStyle = '#1a2430';
-            ctx.beginPath();
-            ctx.moveTo(wx - 8, wy);
-            ctx.lineTo(wx + 8, wy);
-            ctx.lineTo(wx + 10, wy + wh);
-            ctx.lineTo(wx - 10, wy + wh);
-            ctx.closePath(); ctx.fill();
-            ctx.strokeStyle = '#0a1018'; ctx.lineWidth = 1; ctx.stroke();
-            // 金屬質感漸層主體
-            const wheelGr = ctx.createLinearGradient(wx - 8, 0, wx + 8, 0);
-            wheelGr.addColorStop(0, '#2a3a48');
-            wheelGr.addColorStop(0.3, '#556575');
-            wheelGr.addColorStop(0.5, '#8898a8');
-            wheelGr.addColorStop(0.7, '#556575');
-            wheelGr.addColorStop(1, '#2a3a48');
-            ctx.fillStyle = wheelGr;
-            ctx.fillRect(wx - 7, wy + 4, 14, wh - 8);
-            // 高光
-            ctx.fillStyle = 'rgba(255,255,255,0.12)';
-            ctx.fillRect(wx - 5, wy + 6, 3, wh - 12);
-            // 旋轉的齒紋（隨 t 上下移動，視覺上像齒輪轉動）
-            ctx.save();
-            ctx.beginPath();
-            ctx.rect(wx - 7, wy + 4, 14, wh - 8);
-            ctx.clip();
-            const toothSpacing = 6;
-            const toothOffset = (gearRotation * 3) % toothSpacing;
-            ctx.strokeStyle = '#0a1420'; ctx.lineWidth = 1;
-            for (let ty = wy - toothSpacing * 2; ty < wy + wh + toothSpacing; ty += toothSpacing) {
-                const ay = ty + toothOffset;
-                ctx.beginPath();
-                ctx.moveTo(wx - 6, ay); ctx.lineTo(wx + 6, ay);
-                ctx.stroke();
-            }
-            // 突齒高光
-            ctx.strokeStyle = 'rgba(200,220,240,0.35)'; ctx.lineWidth = 0.5;
-            for (let ty = wy - toothSpacing * 2; ty < wy + wh + toothSpacing; ty += toothSpacing) {
-                const ay = ty + toothOffset + 1;
-                ctx.beginPath();
-                ctx.moveTo(wx - 6, ay); ctx.lineTo(wx + 6, ay);
-                ctx.stroke();
-            }
-            ctx.restore();
-            // 中央轉軸點
-            ctx.fillStyle = '#1a2028';
-            ctx.beginPath(); ctx.arc(wx, wcy, 3.5, 0, Math.PI*2); ctx.fill();
-            ctx.strokeStyle = '#4a5a6a'; ctx.lineWidth = 1; ctx.stroke();
-            ctx.fillStyle = '#2a3440';
-            ctx.beginPath(); ctx.arc(wx, wcy, 1.5, 0, Math.PI*2); ctx.fill();
-            // LED 狀態燈（根據當前模式顏色）
-            const ledColor = modeColors[onIdx];
-            const ledAlpha = 0.7 + Math.sin(menuFrame * 0.15) * 0.3;
-            ctx.globalAlpha = ledAlpha;
-            ctx.shadowColor = ledColor; ctx.shadowBlur = 8;
-            ctx.fillStyle = ledColor;
-            ctx.beginPath(); ctx.arc(wx, wy + 3, 2.2, 0, Math.PI*2); ctx.fill();
-            ctx.beginPath(); ctx.arc(wx, wy + wh - 3, 2.2, 0, Math.PI*2); ctx.fill();
-            ctx.shadowBlur = 0; ctx.globalAlpha = 1;
-        });
-
-        // ══ 頂部 & 底部陰影（製造圓柱曲面效果，更有深度） ══
-        drumPath();
-        ctx.save(); ctx.clip();
-        // 頂部弧形暗帶
-        const topShade = ctx.createLinearGradient(0, drumY, 0, drumY + 26);
-        topShade.addColorStop(0, 'rgba(0,0,0,0.65)');
-        topShade.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = topShade;
-        ctx.fillRect(drumX, drumY, drumW, 26);
-        // 底部弧形暗帶
-        const botShade = ctx.createLinearGradient(0, drumY + drumH - 26, 0, drumY + drumH);
-        botShade.addColorStop(0, 'rgba(0,0,0,0)');
-        botShade.addColorStop(1, 'rgba(0,0,0,0.65)');
-        ctx.fillStyle = botShade;
-        ctx.fillRect(drumX, drumY + drumH - 26, drumW, 26);
-        // 中央水平高光帶（鏡面反射）
-        const midShine = ctx.createLinearGradient(0, drumY + drumH/2 - 8, 0, drumY + drumH/2 + 8);
-        midShine.addColorStop(0, 'rgba(255,255,255,0)');
-        midShine.addColorStop(0.5, 'rgba(255,255,255,0.05)');
-        midShine.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.fillStyle = midShine;
-        ctx.fillRect(drumX, drumY + drumH/2 - 8, drumW, 16);
-        ctx.restore();
-
-        // ══ Clip 到滾輪內部區域 ══
-        ctx.save();
-        drumPath();
-        ctx.clip();
-
-        // ══ 中央：垂直滑動動畫（主模式 + 切換中的另一模式） ══
-        // 滑動方向：t 0→1 時，mode 0 向上滑出，mode 1 從下方滑入
-        // t 1→0 時反向
-        const slideDist = drumH * 0.85;
-        // Mode 0 位置偏移（t=0: 0, t=1: -slideDist）
-        const mode0OffsetY = -t * slideDist;
-        // Mode 1 位置偏移（t=0: slideDist, t=1: 0）
-        const mode1OffsetY = (1 - t) * slideDist;
-
-        // 檢測是否轉動中（啟用運動模糊）
-        const motionBlur = Math.abs(_modeVel) > 0.015;
-        const blurPasses = motionBlur ? 4 : 1;
-
-        // Helper: 繪製一個模式的完整內容（圖示 + 名稱 + 副標 + 動態模糊）
-        const drawMode = (idx, cy, alpha) => {
-            const col = modeColors[idx];
-            for (let bp = 0; bp < blurPasses; bp++) {
-                ctx.save();
-                // 多 pass 疊加造成運動模糊
-                const blurOffset = motionBlur ? (bp - blurPasses/2) * _modeVel * 12 : 0;
-                const passAlpha = alpha * (motionBlur ? (1 / blurPasses) : 1);
-                ctx.globalAlpha = passAlpha;
-                const drawCy = cy + blurOffset;
-                ctx.textAlign = 'center';
-                // 圖示
-                ctx.font = 'bold 32px sans-serif';
-                ctx.fillStyle = col;
-                ctx.shadowColor = col; ctx.shadowBlur = alpha * 14;
-                ctx.fillText(modeIcons[idx], drumCX - 140, drawCy + 10);
-                ctx.shadowBlur = 0;
-                // 名稱
-                ctx.font = 'bold 32px Courier New';
-                ctx.fillStyle = '#ffffff';
-                ctx.shadowColor = col;
-                ctx.shadowBlur = (16 + Math.sin(menuFrame*0.10)*4) * alpha;
-                ctx.fillText(modeNames[idx], drumCX + 20, drawCy + 4);
-                ctx.shadowBlur = 0;
-                // 副標
-                ctx.font = 'bold 11px Courier New';
-                ctx.fillStyle = col + 'ee';
-                ctx.fillText(modeSubs[idx], drumCX + 20, drawCy + 24);
-                ctx.restore();
-            }
-        };
-
-        // 計算顯示：t=0 完全是 mode 0，t=1 完全是 mode 1
-        // t=0.5 時兩者各半並列
-        const alpha0 = Math.max(0, 1 - t);  // mode 0 隨 t 增加而淡出
-        const alpha1 = Math.max(0, t);       // mode 1 隨 t 增加而淡入
-        // 繪製兩個模式（依 Y 偏移形成滾動感）
-        if (alpha0 > 0.01) drawMode(0, drumCY + mode0OffsetY, alpha0);
-        if (alpha1 > 0.01) drawMode(1, drumCY + mode1OffsetY, alpha1);
-
-        // 切換中：中央分隔線在動
-        ctx.restore(); // 解除 clip
-
-        // ══ 中央選中區：選定方框裝飾 ══
-        const lineColor = t < 0.5 ? modeColors[0] : modeColors[1];
-        const centerTop = drumY + drumH * 0.22;
-        const centerBot = drumY + drumH * 0.78;
-        // 上下主分隔線（粗）
-        ctx.strokeStyle = lineColor + 'aa';
-        ctx.lineWidth = 2;
-        ctx.shadowColor = lineColor; ctx.shadowBlur = 6;
-        ctx.beginPath();
-        ctx.moveTo(drumX + 28, centerTop); ctx.lineTo(drumX + drumW - 28, centerTop);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(drumX + 28, centerBot); ctx.lineTo(drumX + drumW - 28, centerBot);
-        ctx.stroke();
-        ctx.shadowBlur = 0;
-        // 分隔線兩端的 L 型方框角（標示"當前選中位"）
-        const bracketLen = 16;
-        ctx.strokeStyle = lineColor;
-        ctx.lineWidth = 2.5;
-        [[drumX + 28, centerTop, 1, 1], [drumX + drumW - 28, centerTop, -1, 1],
-         [drumX + 28, centerBot, 1, -1], [drumX + drumW - 28, centerBot, -1, -1]].forEach(([bx, by, sx, sy]) => {
-            ctx.beginPath();
-            ctx.moveTo(bx, by); ctx.lineTo(bx + sx * bracketLen, by);
-            ctx.moveTo(bx, by); ctx.lineTo(bx, by + sy * bracketLen);
-            ctx.stroke();
-        });
-
-        // 選中指示 LED (兩側閃動)
-        const ledP = 0.6 + Math.sin(menuFrame * 0.18) * 0.4;
-        ctx.fillStyle = lineColor;
-        ctx.globalAlpha = ledP;
-        ctx.shadowColor = lineColor; ctx.shadowBlur = 10;
-        [drumX + 20, drumX + drumW - 20].forEach(lx => {
-            ctx.beginPath(); ctx.arc(lx, drumCY, 3, 0, Math.PI*2); ctx.fill();
-        });
-        ctx.shadowBlur = 0; ctx.globalAlpha = 1;
-
-        // ══ 刻度尺（底部），標示位置 ══
-        const scaleY = drumY + drumH - 3;
-        const scaleW = drumW * 0.45;
-        const scaleX = drumCX - scaleW/2;
-        ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.lineWidth = 0.8;
-        for (let i = 0; i <= 10; i++) {
-            const mx = scaleX + (scaleW * i / 10);
-            const mh = i === 5 ? 5 : (i % 5 === 0 ? 4 : 2);
-            ctx.beginPath(); ctx.moveTo(mx, scaleY); ctx.lineTo(mx, scaleY - mh); ctx.stroke();
-        }
-        // 當前位置指示（跟隨 t 移動）
-        const indicatorX = scaleX + scaleW * t;
-        ctx.fillStyle = lineColor;
-        ctx.shadowColor = lineColor; ctx.shadowBlur = 6;
-        ctx.beginPath();
-        ctx.moveTo(indicatorX, scaleY - 5);
-        ctx.lineTo(indicatorX - 3, scaleY);
-        ctx.lineTo(indicatorX + 3, scaleY);
-        ctx.closePath(); ctx.fill();
-        ctx.shadowBlur = 0;
-
-        // 上下箭頭指示符（在滾輪頂/底的 peek 文字兩側，呼應滾動方向）
-        const spinning = Math.abs(_modeVel) > 0.008;
-        const arrowAlpha = spinning ? 0.95 : (0.5 + Math.sin(menuFrame * 0.12) * 0.3);
-        const upArrow   = _modeVel < -0.02 ? '▲▲▲' : _modeVel < -0.005 ? '▲▲' : '▲';
-        const downArrow = _modeVel > 0.02 ? '▼▼▼' : _modeVel > 0.005 ? '▼▼' : '▼';
-        ctx.globalAlpha = arrowAlpha;
-        ctx.fillStyle = spinning ? lineColor : '#88aacc';
-        ctx.font = 'bold 14px Courier New';
-        ctx.textAlign = 'center';
-        ctx.shadowColor = spinning ? lineColor : 'rgba(0,0,0,0.5)';
-        ctx.shadowBlur = spinning ? 10 : 0;
-        // 頂部兩側 ▲（夾住 peek 文字）
-        ctx.fillText(upArrow, drumX + 60, drumY + 14);
-        ctx.fillText(upArrow, drumX + drumW - 60, drumY + 14);
-        // 底部兩側 ▼
-        ctx.fillText(downArrow, drumX + 60, drumY + drumH - 5);
-        ctx.fillText(downArrow, drumX + drumW - 60, drumY + drumH - 5);
-        ctx.shadowBlur = 0;
-        ctx.globalAlpha = 1;
-
-        // ══ 外框（發光邊界，隨選中色變化） ══
-        ctx.shadowColor = modeColors[onIdx];
-        ctx.shadowBlur  = 14 + Math.sin(menuFrame * 0.10) * 5;
-        ctx.strokeStyle = modeColors[onIdx];
-        ctx.lineWidth   = 2.5;
-        drumPath(); ctx.stroke();
-        ctx.shadowBlur = 0;
-        // 內框
-        ctx.strokeStyle = '#1a2a40';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(drumX + 3, drumY + 3);
-        ctx.lineTo(drumX + drumW - 3, drumY + 3);
-        ctx.lineTo(drumX + drumW - 3, drumY + drumH - 3);
-        ctx.lineTo(drumX + 3, drumY + drumH - 3);
-        ctx.closePath(); ctx.stroke();
-
-        // ══ 滾輪提示字（縮小，不遮擋其他元素）──
-        ctx.fillStyle = '#3a4e60';
-        ctx.font = '9px Courier New';
-        ctx.textAlign = 'center';
-        ctx.fillText('◈  滑鼠滾輪切換  ◈', CW/2, drumY - 6);
-
-        ctx.restore();
-
-        // ══════════════════════════════════════════════════════════
-        // ═══  HUD Overlay：軍事科技風格升級  ═══
-        // ══════════════════════════════════════════════════════════
-        {
-            const _hudC = soloActive ? '#44ff88' : '#55aaff';
-            const _hudDim = soloActive ? '#2a6a44' : '#335a88';
-
-            // ── 四角 HUD 括號 ──
-            const _brLen = 18, _brPad = 8;
-            ctx.save();
-            ctx.strokeStyle = _hudC;
-            ctx.lineWidth = 2;
-            ctx.shadowColor = _hudC;
-            ctx.shadowBlur = 6;
-            const _bx1 = drumX - _brPad, _bx2 = drumX + drumW + _brPad;
-            const _by1 = drumY - _brPad, _by2 = drumY + drumH + _brPad;
-            ctx.beginPath(); ctx.moveTo(_bx1, _by1 + _brLen); ctx.lineTo(_bx1, _by1); ctx.lineTo(_bx1 + _brLen, _by1); ctx.stroke();
-            ctx.beginPath(); ctx.moveTo(_bx2 - _brLen, _by1); ctx.lineTo(_bx2, _by1); ctx.lineTo(_bx2, _by1 + _brLen); ctx.stroke();
-            ctx.beginPath(); ctx.moveTo(_bx1, _by2 - _brLen); ctx.lineTo(_bx1, _by2); ctx.lineTo(_bx1 + _brLen, _by2); ctx.stroke();
-            ctx.beginPath(); ctx.moveTo(_bx2 - _brLen, _by2); ctx.lineTo(_bx2, _by2); ctx.lineTo(_bx2, _by2 - _brLen); ctx.stroke();
-            ctx.restore();
-
-            // ── 左資訊欄（BTL.TYPE） ──
-            const _chipW = 78, _chipY = drumY + 4, _chipH = drumH - 8;
-            const _lX = drumX - _chipW - 12;
-            ctx.save();
-            ctx.fillStyle = 'rgba(2,14,10,0.70)';
-            ctx.fillRect(_lX, _chipY, _chipW, _chipH);
-            ctx.strokeStyle = _hudC + '66'; ctx.lineWidth = 1;
-            ctx.strokeRect(_lX, _chipY, _chipW, _chipH);
-            // 頂部小色帶
-            ctx.fillStyle = _hudC + '44'; ctx.fillRect(_lX, _chipY, _chipW, 2);
-            ctx.textAlign = 'center';
-            ctx.fillStyle = _hudC + 'bb';
-            ctx.font = 'bold 9px "Share Tech Mono", "Courier New", monospace';
-            ctx.fillText('BTL.TYPE', _lX + _chipW/2, _chipY + 14);
-            ctx.fillStyle = _hudC;
-            ctx.shadowColor = _hudC; ctx.shadowBlur = 8;
-            ctx.font = 'bold 26px "Orbitron", "Courier New", sans-serif';
-            ctx.fillText(onIdx === 0 ? '01' : '02', _lX + _chipW/2, _chipY + 44);
-            ctx.shadowBlur = 0;
-            ctx.fillStyle = _hudC + '66';
-            ctx.font = '10px "Share Tech Mono", "Courier New", monospace';
-            ctx.fillText('/ 02', _lX + _chipW/2, _chipY + 60);
-            ctx.fillStyle = _hudC + 'dd';
-            ctx.font = 'bold 8px "Share Tech Mono", "Courier New", monospace';
-            ctx.fillText('[ ACTIVE ]', _lX + _chipW/2, _chipY + 82);
-            ctx.restore();
-
-            // ── 右資訊欄（SIG / COORD） ──
-            const _rX = drumX + drumW + 12;
-            ctx.save();
-            ctx.fillStyle = 'rgba(2,14,10,0.70)';
-            ctx.fillRect(_rX, _chipY, _chipW, _chipH);
-            ctx.strokeStyle = _hudC + '66'; ctx.lineWidth = 1;
-            ctx.strokeRect(_rX, _chipY, _chipW, _chipH);
-            ctx.fillStyle = _hudC + '44'; ctx.fillRect(_rX, _chipY, _chipW, 2);
-            ctx.textAlign = 'center';
-            ctx.fillStyle = _hudC + 'bb';
-            ctx.font = 'bold 9px "Share Tech Mono", "Courier New", monospace';
-            ctx.fillText('SIG', _rX + _chipW/2, _chipY + 14);
-            // LED 閃爍
-            const _ledG = 0.5 + 0.5 * Math.sin(menuFrame * 0.12);
-            ctx.fillStyle = _hudC;
-            ctx.shadowColor = _hudC; ctx.shadowBlur = 6 + _ledG * 8;
-            ctx.beginPath(); ctx.arc(_rX + _chipW/2, _chipY + 30, 4, 0, Math.PI*2); ctx.fill();
-            ctx.shadowBlur = 0;
-            ctx.fillStyle = _hudC;
-            ctx.font = 'bold 12px "Orbitron", "Courier New", sans-serif';
-            ctx.fillText('LOCKED', _rX + _chipW/2, _chipY + 52);
-            ctx.fillStyle = _hudC + '77';
-            ctx.font = '8px "Share Tech Mono", "Courier New", monospace';
-            ctx.fillText('COORD.OK', _rX + _chipW/2, _chipY + 68);
-            ctx.fillStyle = _hudC + 'aa';
-            const _tick = (menuFrame % 10000).toString().padStart(4, '0');
-            ctx.fillText('T-' + _tick, _rX + _chipW/2, _chipY + 82);
-            ctx.restore();
-
-            // ── 頂部警戒掃光（紅色週期一次） ──
-            const _warnPhase = (menuFrame % 240) / 240;
-            if (_warnPhase < 0.25) {
-                const _wa = Math.sin(_warnPhase * Math.PI / 0.25) * 0.35;
-                ctx.save();
-                ctx.globalAlpha = _wa;
-                const _wg = ctx.createLinearGradient(drumX, 0, drumX + drumW, 0);
-                _wg.addColorStop(0,   'rgba(255,60,30,0)');
-                _wg.addColorStop(0.5, 'rgba(255,60,30,0.8)');
-                _wg.addColorStop(1,   'rgba(255,60,30,0)');
-                ctx.fillStyle = _wg;
-                ctx.fillRect(drumX, drumY - 3, drumW, 1.5);
-                ctx.restore();
-            }
-
-            // ── 底部資料滾動條 ──
-            const _sY = drumY + drumH + 8, _sH = 14;
-            ctx.save();
-            ctx.fillStyle = 'rgba(2,14,10,0.55)';
-            ctx.fillRect(drumX, _sY, drumW, _sH);
-            ctx.strokeStyle = _hudC + '44'; ctx.lineWidth = 1;
-            ctx.strokeRect(drumX, _sY, drumW, _sH);
-            // 掃光
-            ctx.save();
-            ctx.beginPath(); ctx.rect(drumX, _sY, drumW, _sH); ctx.clip();
-            const _scX = drumX + ((menuFrame * 2.5) % (drumW + 140)) - 70;
-            const _sg = ctx.createLinearGradient(_scX - 50, 0, _scX + 50, 0);
-            _sg.addColorStop(0,   'rgba(0,255,136,0)');
-            _sg.addColorStop(0.5, _hudC + '44');
-            _sg.addColorStop(1,   'rgba(0,255,136,0)');
-            ctx.fillStyle = _sg;
-            ctx.fillRect(drumX, _sY, drumW, _sH);
-            ctx.restore();
-            // 文字
-            ctx.fillStyle = _hudC + 'cc';
-            ctx.font = 'bold 9px "Share Tech Mono", "Courier New", monospace';
-            ctx.textAlign = 'left';
-            const _sqd = onIdx === 0 ? '1' : '5';
-            const _opN = sc3.name;
-            const _dataTxt = `SQD:${_sqd}  │  OP:${_opN}  │  COM:ENC-2048  │  LAT:24.38N  LNG:104.92E  │  ETA:IMM  │  CLR:GO  │  READY`;
-            ctx.fillText(_dataTxt, drumX + 8, _sY + 10);
-            ctx.restore();
-        }
-
-        // (舊的 this._modeSegRect 已移除：該屬性從未被讀取，且 drawMenu 並非 method，this 為 undefined)
-
-        // DEPLOY 按鈕已移除（點擊滾輪中央 = 出發作戰）
 
     } else if (menuState === 'instructions') {
         ctx.fillStyle = 'rgba(0,0,0,0.65)';
@@ -13339,11 +12906,25 @@ canvas.addEventListener('click', e => {
     if (!game || game.state !== 'playing') {
         const cxM = GW / 2;
         if (menuState === 'main') {
-            // 新 layout：cardY3=112, cardH2=430
-            const cardY3 = 112, cardH2 = 430;
+            // layout：cardY3=130, cardH2=540（與 11946-11948 同步）
+            const cardY3 = 130, cardH2 = 540, _cardPitchClick = 210;
+            // ── 鎖定中：先測中央卡的 SOLO/SQUAD 按鈕（若命中 → 直接出發）──
+            if (carouselLockT >= 0.95 && _menuModeBtnRects) {
+                const _bL = _menuModeBtnRects.L, _bR = _menuModeBtnRects.R;
+                const _hitL = mx >= _bL.x && mx <= _bL.x + _bL.w && my >= _bL.y && my <= _bL.y + _bL.h;
+                const _hitR = mx >= _bR.x && mx <= _bR.x + _bR.w && my >= _bR.y && my <= _bR.y + _bR.h;
+                if (_hitL || _hitR) {
+                    if (audioCtx.state === 'suspended') audioCtx.resume();
+                    audioEnabled = true;
+                    if (audioEnabled && SFX.carouselLock) SFX.carouselLock();
+                    menuSelectedMode = _hitL ? 0 : 1;
+                    const mode = _hitL ? 'survival' : 'squad';
+                    game = new Game('medium', mode, menuSelectedChar);
+                    return;
+                }
+            }
             // ── 點擊側邊卡 → 快速 seek 到中央 ──
             if (my >= cardY3 && my <= cardY3 + cardH2) {
-                const _cardPitchClick = 190;
                 const _N_click = CHAR_ROSTER.length;
                 const _fracClick = carouselOffset - Math.round(carouselOffset);
                 const _slotClick = Math.round((mx - cxM) / _cardPitchClick + _fracClick);
@@ -13352,31 +12933,9 @@ canvas.addEventListener('click', e => {
                     if (audioEnabled && SFX.carouselScrape) SFX.carouselScrape();
                     return;
                 }
-                // _slotClick === 0（中央卡）：不做事，讓後續 drum 等 handler 處理
+                // _slotClick === 0（中央卡，但 LockT 未到 0.95）：不做事
             }
-            const drumW = 520, drumH = 104;
-            const drumX = cxM - drumW/2, drumY = cardY3 + cardH2 + 18; // =560
-            if (mx >= drumX && mx <= drumX + drumW && my >= drumY && my <= drumY + drumH) {
-                const relY = (my - drumY) / drumH;
-                if (relY < 0.25) {
-                    menuSelectedMode = menuSelectedMode === 0 ? 1 : 0;
-                    if (audioEnabled && SFX.modeScrape) SFX.modeScrape();
-                    _modeVel = -0.22; _modeWheelLock = 500;
-                } else if (relY > 0.75) {
-                    menuSelectedMode = menuSelectedMode === 0 ? 1 : 0;
-                    if (audioEnabled && SFX.modeScrape) SFX.modeScrape();
-                    _modeVel = 0.22; _modeWheelLock = 500;
-                } else {
-                    // 中央：直接出發（輪播的 centerIdx 已同步到 menuSelectedChar）
-                    if (audioCtx.state === 'suspended') audioCtx.resume();
-                    audioEnabled = true;
-                    const mode = menuSelectedMode === 1 ? 'squad' : 'survival';
-                    game = new Game('medium', mode, menuSelectedChar);
-                }
-                return;
-            }
-            // DEPLOY 按鈕已移除
-            // 右上角「說明」按鈕（同 fullscreen 右側）
+            // 右上角「說明」按鈕
             const helpBtnX = GW - 230, helpBtnY = 8, helpBtnW = 80, helpBtnH = 30;
             if (mx >= helpBtnX && mx <= helpBtnX + helpBtnW && my >= helpBtnY && my <= helpBtnY + helpBtnH) {
                 menuState = 'instructions';

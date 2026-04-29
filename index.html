@@ -383,7 +383,7 @@ const CHAR_ROSTER = [
         skills: [
             { key:'q', icon:'👻', label:'Q 幽靈隱形', desc:'5秒 敵人無法偵測+受傷減半', color:'#aaffaa', cost:30, duration:5000 },
             { key:'w', icon:'🔭', label:'W 狙擊增幅', desc:'8秒 AWP射速×2+傷害×1.5',   color:'#66ff44', cost:45, duration:8000 },
-            { key:'e', icon:'🎯', label:'E 連環追蹤', desc:'5發追蹤彈，自動鎖定最近敵人', color:'#ccff44', cost:60, duration:0   },
+            { key:'e', icon:'☄', label:'E 蓄力光束', desc:'按住左鍵蓄力 (3s) 釋放穿透光束，爆頭可斬 BOSS', color:'#ccff44', cost:60, duration:0   },
         ],
     },
     {
@@ -1851,6 +1851,149 @@ function drawBullets(cam) {
             ctx.lineWidth = 1;
         }
     });
+}
+
+// ── CHARLIE E 蓄力光束（共用工具）──
+function _beamRayHitsRect(ox, oy, dx, dy, length, rect) {
+    const minX = rect.x, maxX = rect.x + rect.w;
+    const minY = rect.y, maxY = rect.y + rect.h;
+    let tmin = 0, tmax = 1;
+    const totalDx = dx * length, totalDy = dy * length;
+    if (Math.abs(totalDx) < 1e-9) {
+        if (ox < minX || ox > maxX) return null;
+    } else {
+        const t1 = (minX - ox) / totalDx, t2 = (maxX - ox) / totalDx;
+        const lo = Math.min(t1, t2), hi = Math.max(t1, t2);
+        if (lo > tmin) tmin = lo;
+        if (hi < tmax) tmax = hi;
+        if (tmin > tmax) return null;
+    }
+    if (Math.abs(totalDy) < 1e-9) {
+        if (oy < minY || oy > maxY) return null;
+    } else {
+        const t1 = (minY - oy) / totalDy, t2 = (maxY - oy) / totalDy;
+        const lo = Math.min(t1, t2), hi = Math.max(t1, t2);
+        if (lo > tmin) tmin = lo;
+        if (hi < tmax) tmax = hi;
+        if (tmin > tmax) return null;
+    }
+    return { x: ox + totalDx * tmin, y: oy + totalDy * tmin, t: tmin };
+}
+
+function fireGhostBeam(player, chargeSec) {
+    const charged = Math.max(0.3, Math.min(chargeSec || 0.3, 3));
+    const muzzleX = player.x + Math.cos(player.aimAngle) * 30;
+    const muzzleY = (player.y - player.getH() * 0.5) + Math.sin(player.aimAngle) * 30;
+    const dirX = Math.cos(player.aimAngle), dirY = Math.sin(player.aimAngle);
+    const RANGE = 4000;
+    const chargePct = (charged - 0.3) / 2.7;            // 0 ~ 1
+    const eliteDmg  = 600 + chargePct * 600;            // 600 ~ 1200
+    const bossDmg   = 350 + chargePct * 450;            // 350 ~ 800
+    const beamDur   = 220 + Math.round(chargePct * 700);// ms
+
+    const chars = (typeof game !== 'undefined' && game && game.allCharacters) || [];
+    let killCount = 0;
+    for (const ch of chars) {
+        if (ch === player || ch.dead || ch.team === player.team) continue;
+        const hb = ch.getHitbox();
+        const hit = _beamRayHitsRect(muzzleX, muzzleY, dirX, dirY, RANGE, hb);
+        if (!hit) continue;
+        const relY = (hit.y - hb.y) / hb.h;
+        const isHead = relY < 0.22;
+        let dmg;
+        if (ch.isBoss) dmg = isHead ? 99999 : bossDmg;
+        else if (ch.isElite) dmg = isHead ? 99999 : eliteDmg;
+        else dmg = 99999; // 雜兵必死
+        const actualDmg = Math.round(Math.min(dmg, ch.hp));
+        ch.hp -= dmg;
+        ch.lastHitTime = Date.now();
+        if (player) player.damageDealt = (player.damageDealt||0) + actualDmg;
+        spawnParticles(hit.x, hit.y, 22,
+            { color:'#ffffff', speed:7, decay:0.06, size:5, gravity:0 });
+        spawnParticles(hit.x, hit.y, 14,
+            { color:'#88ff44', speed:5, decay:0.07, size:3, gravity:0 });
+        if (ch.hp <= 0 && !ch.dead) {
+            killCount++;
+            if (isHead) player.headshotKills = (player.headshotKills||0) + 1;
+            ch.die(player);
+        }
+        floatingTexts.push({ x: ch.x, y: ch.y - 70,
+            text: isHead ? '☄ 爆頭！' : (ch.isBoss ? '☄ 重創 BOSS' : (ch.isElite ? '☄ 重創菁英' : '☄ 蒸發')),
+            life: 1.4, color: isHead ? '#ffff44' : '#ddff88', big: true });
+    }
+
+    player._beamPath = {
+        x1: muzzleX, y1: muzzleY,
+        x2: muzzleX + dirX * RANGE, y2: muzzleY + dirY * RANGE,
+        until: Date.now() + beamDur,
+        born: Date.now(),
+        dur: beamDur,
+        chargePct,
+    };
+    player._beamFireUntil = Date.now() + beamDur;
+    triggerShake(8 + chargePct * 10, beamDur);
+    SFX.shoot_sniper && SFX.shoot_sniper();
+    if (killCount > 0) {
+        floatingTexts.push({ x: player.x, y: player.y - 110,
+            text: `☄ ${killCount} KILL`, life: 1.6, color: '#ffff66', big: true });
+    }
+}
+
+function drawGhostBeam(cam) {
+    const g = (typeof game !== 'undefined' && game) ? game : null;
+    if (!g) return;
+    const players = [g.player, ...(g.allyBots || [])];
+    for (const p of players) {
+        if (!p || !p._beamPath) continue;
+        const bp = p._beamPath;
+        const now = Date.now();
+        if (now > bp.until) { p._beamPath = null; continue; }
+        const lifePct = 1 - (now - bp.born) / Math.max(1, bp.dur); // 1→0
+        const sx1 = bp.x1 - cam.x, sy1 = bp.y1 - cam.y;
+        const sx2 = bp.x2 - cam.x, sy2 = bp.y2 - cam.y;
+        const flicker = 0.85 + Math.sin(now * 0.04) * 0.15;
+        const coreW = 6 + bp.chargePct * 10;     // 中心白光寬
+        const outerW = coreW + 14 + bp.chargePct * 18;
+
+        ctx.save();
+        ctx.lineCap = 'round';
+
+        // 外光暈（綠）
+        ctx.globalAlpha = 0.30 * lifePct * flicker;
+        ctx.strokeStyle = '#88ff44';
+        ctx.lineWidth = outerW;
+        ctx.shadowColor = '#aaff66'; ctx.shadowBlur = 30;
+        ctx.beginPath(); ctx.moveTo(sx1, sy1); ctx.lineTo(sx2, sy2); ctx.stroke();
+
+        // 中層
+        ctx.globalAlpha = 0.55 * lifePct * flicker;
+        ctx.strokeStyle = '#ddff88';
+        ctx.lineWidth = coreW + 4;
+        ctx.shadowBlur = 18;
+        ctx.beginPath(); ctx.moveTo(sx1, sy1); ctx.lineTo(sx2, sy2); ctx.stroke();
+
+        // 中心白
+        ctx.globalAlpha = Math.min(1, 0.95 * lifePct + 0.05);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = coreW;
+        ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 12;
+        ctx.beginPath(); ctx.moveTo(sx1, sy1); ctx.lineTo(sx2, sy2); ctx.stroke();
+
+        // 槍口爆閃
+        const muzzleR = 18 + bp.chargePct * 22;
+        const grd = ctx.createRadialGradient(sx1, sy1, 0, sx1, sy1, muzzleR);
+        grd.addColorStop(0, `rgba(255,255,255,${0.95 * lifePct})`);
+        grd.addColorStop(0.5, `rgba(180,255,120,${0.55 * lifePct})`);
+        grd.addColorStop(1, 'rgba(80,200,40,0)');
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = grd;
+        ctx.beginPath(); ctx.arc(sx1, sy1, muzzleR, 0, Math.PI * 2); ctx.fill();
+
+        ctx.restore();
+        ctx.lineCap = 'butt';
+        ctx.globalAlpha = 1;
+    }
 }
 
 // 浮動傷害數字
@@ -3648,7 +3791,15 @@ class Player extends Character {
         // CHARLIE
         this.ghostCloak      = false; // CHARLIE Q
         this.sniperAmp       = false; // CHARLIE W
-        this.markKillCharges = 0;     // CHARLIE E 追蹤彈次數
+        this.markKillCharges = 0;     // CHARLIE E 追蹤彈次數（保留為 ally homing 旗標）
+        // ── CHARLIE E 蓄力光束（玩家專用）──
+        this._beamPrimed         = false;
+        this._beamCharging       = false;
+        this._beamChargeStartTime = 0;
+        this._beamFullFlashed    = false;
+        this._beamFireUntil      = 0;
+        this._beamPath           = null;
+        this._beamPrimeUntil     = 0;
         // DELTA
         this.timeCompress    = false; // DELTA W
         this.rapidRampage    = false; // DELTA E
@@ -3884,7 +4035,8 @@ class Player extends Character {
 
         // 射擊（舉盾中只有近戰（刀）可以使用，其餘武器不能射）
         const _curWeapDef = this.getWeapDef();
-        if ((input.shoot || this.shooting) && (!this.shieldUp || _curWeapDef.type === 'melee')) {
+        const _beamLock = this._beamCharging || (this._beamFireUntil && Date.now() < this._beamFireUntil);
+        if ((input.shoot || this.shooting) && !_beamLock && (!this.shieldUp || _curWeapDef.type === 'melee')) {
             this.tryShoot(this.aimAngle, characters);
         }
 
@@ -3964,6 +4116,57 @@ class Player extends Character {
         // ──────────────────────────────────────────────────────
         // ── 每幀技能效果 ──
         // ──────────────────────────────────────────────────────
+
+        // CHARLIE E 蓄力光束：粒子收斂 + 滿蓄白閃
+        if (this._beamCharging) {
+            const _bnow = Date.now();
+            const _elapsed = (_bnow - this._beamChargeStartTime) / 1000;
+            const _bpct = Math.min(_elapsed / 3, 1);
+            const _muzX = this.x + Math.cos(this.aimAngle) * 30;
+            const _muzY = (this.y - this.getH() * 0.5) + Math.sin(this.aimAngle) * 30;
+            const _sparkN = 1 + Math.floor(_bpct * 6);
+            for (let _s = 0; _s < _sparkN; _s++) {
+                const _ringR = 100 - _bpct * 40 + Math.random() * 50;
+                const _sa = Math.random() * Math.PI * 2;
+                const _sx = _muzX + Math.cos(_sa) * _ringR;
+                const _sy = _muzY + Math.sin(_sa) * _ringR;
+                const _ddx = _muzX - _sx, _ddy = _muzY - _sy;
+                const _dd  = Math.sqrt(_ddx*_ddx + _ddy*_ddy) || 1;
+                const _spd = 6 + _bpct * 9;
+                particles.push({
+                    x: _sx, y: _sy,
+                    vx: _ddx / _dd * _spd,
+                    vy: _ddy / _dd * _spd,
+                    life: 0.55 + Math.random() * 0.4,
+                    decay: 0.10,
+                    size: 1.8 + _bpct * 2.5,
+                    color: _bpct >= 1 ? '#ffffff' : (_bpct > 0.6 ? '#ddffaa' : '#88ff44'),
+                    gravity: 0,
+                    type: 'dot',
+                });
+            }
+            // 滿蓄那一瞬：白光 + 震屏
+            if (_bpct >= 1 && !this._beamFullFlashed) {
+                this._beamFullFlashed = true;
+                spawnParticles(_muzX, _muzY, 28,
+                    { color:'#ffffff', speed:8, decay:0.06, size:5, gravity:0 });
+                triggerShake(5, 280);
+                floatingTexts.push({ x:this.x, y:this.y-90,
+                    text:'⚡ 滿蓄！', life:1.0, color:'#ffffff', big:true });
+                SFX.headshot && SFX.headshot();
+            }
+        } else if (this._beamFullFlashed) {
+            this._beamFullFlashed = false;
+        }
+
+        // CHARLIE E 蓄力期：超過 10s 未開火，自動退費並通知
+        if (this._beamPrimed && this._beamPrimeUntil && Date.now() > this._beamPrimeUntil) {
+            this._beamPrimed = false;
+            this._beamPrimeUntil = 0;
+            this.skillEnergy = Math.min(this.skillEnergyMax || 100, this.skillEnergy + 60);
+            floatingTexts.push({ x:this.x, y:this.y-90,
+                text:'☄ 蓄力取消（退費）', life:1.2, color:'#888888' });
+        }
 
         // ALPHA E ／ DELTA E：軍火狂潮 / 連發暴走 — 扇射彈幕
         if ((cid === 'alpha' && this.warFrenzy) || (cid === 'delta' && this.rapidRampage)) {
@@ -4085,9 +4288,11 @@ class Player extends Character {
             if (key === 'q') { this.skillTimer.q = duration; } // 幽靈隱形
             if (key === 'w') { this.skillTimer.w = duration; } // 狙擊增幅
             if (key === 'e') {
-                // 連環追蹤：賦予5發追蹤彈次數
-                this.markKillCharges = 5;
-                floatingTexts.push({ x:this.x, y:this.y-110, text:'🎯 5發追蹤彈就緒！', life:2.0, color:'#ccff44', big:true });
+                // 蓄力光束：進入「準備」狀態，下次按住左鍵即開始蓄力
+                this._beamPrimed     = true;
+                this._beamPrimeUntil = Date.now() + 10000; // 10s 內未按左鍵則退費
+                floatingTexts.push({ x:this.x, y:this.y-110,
+                    text:'☄ 蓄力就緒 — 按住左鍵蓄力', life:2.2, color:'#ccff44', big:true });
             }
         }
 
@@ -4848,7 +5053,20 @@ canvas.addEventListener('mousemove', e => {
     }
 });
 canvas.addEventListener('mousedown', e => {
-    if (e.button === 0 && game && game.player && !game.shopOpen && !game.paused) game.player.shooting = true;
+    if (e.button === 0 && game && game.player && !game.shopOpen && !game.paused) {
+        const _p = game.player;
+        // CHARLIE E：已啟動蓄力光束 → 左鍵改為蓄力
+        if (_p._beamPrimed && !_p.dead) {
+            _p._beamCharging         = true;
+            _p._beamChargeStartTime  = Date.now();
+            _p._beamPrimed           = false;
+            _p._beamPrimeUntil       = 0;
+            _p._beamFullFlashed      = false;
+            _p.shooting              = false;
+        } else {
+            _p.shooting = true;
+        }
+    }
     if (e.button === 2) {
         e.preventDefault();
         if (game && game.state === 'playing' && game.player && !game.shopOpen && !game.player.dead) {
@@ -4889,7 +5107,19 @@ canvas.addEventListener('mousedown', e => {
     e.preventDefault();
 });
 canvas.addEventListener('mouseup', e => {
-    if (e.button === 0 && game && game.player) game.player.shooting = false;
+    if (e.button === 0 && game && game.player) {
+        const _p = game.player;
+        if (_p._beamCharging) {
+            const _chargedSec = (Date.now() - _p._beamChargeStartTime) / 1000;
+            fireGhostBeam(_p, Math.min(_chargedSec, 3));
+            _p._beamCharging        = false;
+            _p._beamChargeStartTime = 0;
+            _p._beamFullFlashed     = false;
+            _p.shooting             = false;
+        } else {
+            _p.shooting = false;
+        }
+    }
     // FOXTROT 蓄力斬擊釋放
     if (e.button === 2 && game && game.player && game.player._chargingSlash) {
         const p = game.player;
@@ -9281,6 +9511,7 @@ class Game {
         drawMines(cam);
         drawMuzzleFlashes(cam);
         drawParticles(cam);
+        drawGhostBeam(cam);               // CHARLIE E 蓄力光束（粒子上層）
         drawBossOverlay(this.bots, cam);  // Boss 特效（在粒子上層）
         drawFloatingTexts(cam);
 

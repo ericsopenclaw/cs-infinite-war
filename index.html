@@ -8291,6 +8291,20 @@ class Game {
 
                 // 落後距離：用 distFromIdeal（基於角色定位的理想位置）而非絕對 dx，避免 ranged 在 ideal 範圍內誤判要追趕，造成「往前→敵近→退後→再追」的擺動
                 const _distFromIdeal = ally.x - idealX; // 正值 = 在 ideal 之前
+
+                // ── 「太前方→退回」hysteresis（防止在臨界值來回震盪）──
+                // 玩家不動而隊友緩慢前推時，combat advance 會把 _distFromIdeal 推到剛過閾值，
+                // 觸發後退；後退一格又掉回閾值內，combat 又把人推回去。加 enter/exit 雙閾值 hysteresis 切斷。
+                const _retreatEnter = role === 'tank' ? 200 : 100;
+                const _retreatExit  = role === 'tank' ? 60  : 30;
+                if (ally._retreatHyst === undefined) ally._retreatHyst = false;
+                if (ally._retreatHyst) {
+                    // 已在退回態：直到 distFromIdeal 降到 exit 才解除（focus/charge 模式直接清掉，因為陣型放寬了）
+                    if (_focusOn || _chargeOn || _distFromIdeal < _retreatExit) ally._retreatHyst = false;
+                } else {
+                    if (!_focusOn && !_chargeOn && _distFromIdeal > _retreatEnter) ally._retreatHyst = true;
+                }
+
                 if (_distFromIdeal < -60) {
                     desiredDir = 1;
                     // 倍率：-60=1.46× / -200=2.54× / -500=4.85× / -1000=5.0×(上限)
@@ -8298,13 +8312,10 @@ class Game {
                     speedMult = Math.min(5.0, 1.0 + behind / 130);
                     urgentCatchUp = behind > 120;
                 }
-                // 太靠前方（用 distFromIdeal；tank 容許更前推 200，其他 100）
-                else if (role !== 'tank' && _distFromIdeal > 100) {
+                // 太靠前方：hysteresis 旗標啟動 → 持續退回直到回到 exit 閾值內
+                else if (ally._retreatHyst) {
                     desiredDir = -1;
-                    speedMult = 0.8;
-                } else if (role === 'tank' && _distFromIdeal > 200) {
-                    desiredDir = -1;
-                    speedMult = 0.6;
+                    speedMult = role === 'tank' ? 0.6 : 0.8;
                 }
                 // 低血量 Ranged 強制撤回
                 else if (role === 'ranged' && hpPct < 0.35 && _distFromIdeal > -40) {
@@ -8330,7 +8341,11 @@ class Game {
                     } else {
                         desiredDir = 0; // 原地射擊
                     }
-                    // 超出陣型限制時拉回（tank 加大前推、ranged 收緊後距、focus/charge 模式放寬）
+                    // 戰術前推 clamp：不能推過 ideal+前推緩衝（avoid combat-advance 把 ally 推出陣型再被 hysteresis 拉回的長期擺盪）
+                    // tank 容許多前推（80）；其他較緊（30）；focus/charge 模式不限制
+                    const _advanceBuf = _focusOn || _chargeOn ? 9999 : (role === 'tank' ? 80 : 30);
+                    if (desiredDir > 0 && _distFromIdeal > _advanceBuf) desiredDir = 0;
+                    // 絕對上限：超出陣型 maxAhead 完全不允許再推（防止地圖外亂跑）
                     const maxAhead = _focusOn ? 800 : (role === 'tank' ? 280 : role === 'support' ? 140 : 40);
                     const maxBehind = _focusOn ? -300 : (role === 'ranged' ? -100 : -50);
                     if (desiredDir > 0 && dx > maxAhead) desiredDir = 0;
@@ -12436,35 +12451,101 @@ function drawMenu() {
         const _accent = _ch0.accentColor;
         const _lockT  = carouselLockT;
         const _rx = centerCardW / 2 + 10, _ry = centerCardH / 2 + 10;
-        const _brLen = 28;
+        const _brLen = 36;
         const _brOut = (1 - _lockT) * 18 + (1 - _lockT) * Math.sin(menuFrame * 0.35) * 2;
 
-        // 脈動發光邊框
+        // 脈動參數（保留供四角共用）
         const _pulseRate = 0.06 + (1 - _lockT) * 0.15;
         const _pulse = 0.5 + Math.sin(menuFrame * _pulseRate) * 0.5;
-        ctx.save();
-        ctx.globalAlpha = 0.30 + _pulse * 0.4;
-        ctx.strokeStyle = _accent; ctx.lineWidth = 2;
-        ctx.shadowColor = _accent; ctx.shadowBlur = 12 + _pulse * 10;
-        ctx.strokeRect(_cenX - _rx, _cenY - _ry, _rx * 2, _ry * 2);
-        ctx.restore();
 
-        // 四角括號
-        const _drawBr = (bx, by, dx, dy) => {
+        // ── 四角固定鉗（多層細節：粗外角 + 細內角 + 角點 + 刻度齒）──
+        const _drawClamp = (bx, by, sx, sy) => {
+            // sx, sy = +1 or -1 表示從角點朝哪個方向延伸
+            const _glowA = 0.55 + _pulse * 0.45;
             ctx.save();
-            ctx.strokeStyle = _accent; ctx.lineWidth = 3;
-            ctx.shadowColor = _accent; ctx.shadowBlur = 8 + _pulse * 6;
+
+            // ─ 主外角（粗線）─
+            ctx.strokeStyle = _accent;
+            ctx.lineWidth = 3;
+            ctx.lineCap = 'square';
+            ctx.shadowColor = _accent;
+            ctx.shadowBlur = 10 + _pulse * 6;
+            ctx.globalAlpha = _glowA;
             ctx.beginPath();
-            ctx.moveTo(bx, by + dy * _brLen);
+            ctx.moveTo(bx, by + sy * _brLen);
             ctx.lineTo(bx, by);
-            ctx.lineTo(bx + dx * _brLen, by);
+            ctx.lineTo(bx + sx * _brLen, by);
             ctx.stroke();
+
+            // ─ 細內角（向內偏 5px，較短）─
+            const _innerOff = 5;
+            const _innerLen = _brLen * 0.55;
+            ctx.shadowBlur = 0;
+            ctx.lineWidth = 1;
+            ctx.globalAlpha = _glowA * 0.7;
+            ctx.beginPath();
+            ctx.moveTo(bx + sx * _innerOff, by + sy * (_innerOff + _innerLen));
+            ctx.lineTo(bx + sx * _innerOff, by + sy * _innerOff);
+            ctx.lineTo(bx + sx * (_innerOff + _innerLen), by + sy * _innerOff);
+            ctx.stroke();
+
+            // ─ 主臂上的刻度齒（3 短橫，垂直於主臂）─
+            ctx.lineWidth = 1.2;
+            ctx.globalAlpha = _glowA * 0.85;
+            const _tickLen = 5;
+            for (let _ti = 1; _ti <= 3; _ti++) {
+                const _tDist = _ti * (_brLen / 4); // 1/4, 2/4, 3/4 處
+                // 沿水平主臂的刻度（垂直方向凸出）
+                ctx.beginPath();
+                ctx.moveTo(bx + sx * _tDist, by);
+                ctx.lineTo(bx + sx * _tDist, by + sy * _tickLen);
+                ctx.stroke();
+                // 沿垂直主臂的刻度（水平方向凸出）
+                ctx.beginPath();
+                ctx.moveTo(bx, by + sy * _tDist);
+                ctx.lineTo(bx + sx * _tickLen, by + sy * _tDist);
+                ctx.stroke();
+            }
+
+            // ─ 角點（小方塊 + 中心亮點）─
+            const _cornerSize = 4;
+            ctx.globalAlpha = _glowA;
+            ctx.fillStyle = _accent;
+            ctx.shadowColor = _accent;
+            ctx.shadowBlur = 8 + _pulse * 4;
+            ctx.fillRect(bx - _cornerSize / 2, by - _cornerSize / 2, _cornerSize, _cornerSize);
+            ctx.shadowBlur = 0;
+            // 內側中心亮點
+            ctx.globalAlpha = 0.95;
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(bx - 1, by - 1, 2, 2);
+
+            // ─ 主臂末端三角箭尾（朝對角內側收）─
+            ctx.globalAlpha = _glowA * 0.75;
+            ctx.fillStyle = _accent;
+            ctx.beginPath();
+            // 水平臂末端 → 三角朝內
+            const _hx = bx + sx * _brLen;
+            ctx.moveTo(_hx, by - sy * 2);
+            ctx.lineTo(_hx + sx * 5, by);
+            ctx.lineTo(_hx, by + sy * 5);
+            ctx.closePath();
+            ctx.fill();
+            // 垂直臂末端 → 三角朝內
+            const _vy = by + sy * _brLen;
+            ctx.beginPath();
+            ctx.moveTo(bx - sx * 2, _vy);
+            ctx.lineTo(bx, _vy + sy * 5);
+            ctx.lineTo(bx + sx * 5, _vy);
+            ctx.closePath();
+            ctx.fill();
+
             ctx.restore();
         };
-        _drawBr(_cenX - _rx - _brOut, _cenY - _ry - _brOut,  1,  1);
-        _drawBr(_cenX + _rx + _brOut, _cenY - _ry - _brOut, -1,  1);
-        _drawBr(_cenX - _rx - _brOut, _cenY + _ry + _brOut,  1, -1);
-        _drawBr(_cenX + _rx + _brOut, _cenY + _ry + _brOut, -1, -1);
+        _drawClamp(_cenX - _rx - _brOut, _cenY - _ry - _brOut,  1,  1);
+        _drawClamp(_cenX + _rx + _brOut, _cenY - _ry - _brOut, -1,  1);
+        _drawClamp(_cenX - _rx - _brOut, _cenY + _ry + _brOut,  1, -1);
+        _drawClamp(_cenX + _rx + _brOut, _cenY + _ry + _brOut, -1, -1);
 
         // snap 閃光
         if (carouselSnapFlash > 0) {

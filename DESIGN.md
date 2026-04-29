@@ -152,6 +152,8 @@ HP ×1.20 / 命中率 ×1.15 / 視野 ×1.15 / 25% 激進化
   - 出傷 ×1.15（隊友彈藥精銳化）；衝鋒模式中再 ×1.2（疊加 ×1.38）
   - 追趕曲線：`speedMult = min(5, 1 + behind/130)`；落後 200px = 2.54×、500px = 4.85×
   - 陣型 maxAhead：tank 280 / support 140 / ranged 40；maxBehind：ranged -100 / 其他 -50
+  - **戰術前推緩衝**：`combat-advance` 在 `_distFromIdeal > advanceBuf` 後不再前推（tank 80 / 其他 30），玩家停止時隊友維持在 `ideal..ideal+buf` 區間
+  - **退回 hysteresis**：超過 ideal+`enter`（tank 200 / 其他 100）觸發強制退回，直到回到 ideal+`exit`（tank 60 / 其他 30）才釋放；防止臨界值 ±1 來回擺盪
   - 繼承角色被動（passiveDodge、passiveBladeLifesteal）
   - 各自有 `_allyAbilityCD` 施放專屬能力
 - 敵人強化：HP +20%、命中 +15%、視野 +15%、25% 機率激進化

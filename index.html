@@ -8289,28 +8289,29 @@ class Game {
                 let speedMult = 1.0;
                 let urgentCatchUp = false; // 是否處於緊急追趕
 
-                // 落後距離：採連續倍率，越遠跑越快，cap 5×（積極追趕）
-                if (dx < -60) {
+                // 落後距離：用 distFromIdeal（基於角色定位的理想位置）而非絕對 dx，避免 ranged 在 ideal 範圍內誤判要追趕，造成「往前→敵近→退後→再追」的擺動
+                const _distFromIdeal = ally.x - idealX; // 正值 = 在 ideal 之前
+                if (_distFromIdeal < -60) {
                     desiredDir = 1;
                     // 倍率：-60=1.46× / -200=2.54× / -500=4.85× / -1000=5.0×(上限)
-                    const behind = -dx;
+                    const behind = -_distFromIdeal;
                     speedMult = Math.min(5.0, 1.0 + behind / 130);
                     urgentCatchUp = behind > 120;
                 }
-                // 太靠前方（前排除外，前排可以推進）
-                else if (role !== 'tank' && dx > 200) {
+                // 太靠前方（用 distFromIdeal；tank 容許更前推 200，其他 100）
+                else if (role !== 'tank' && _distFromIdeal > 100) {
                     desiredDir = -1;
                     speedMult = 0.8;
-                } else if (role === 'tank' && dx > 280) {
+                } else if (role === 'tank' && _distFromIdeal > 200) {
                     desiredDir = -1;
                     speedMult = 0.6;
                 }
                 // 低血量 Ranged 強制撤回
-                else if (role === 'ranged' && hpPct < 0.35 && dx > -80) {
+                else if (role === 'ranged' && hpPct < 0.35 && _distFromIdeal > -40) {
                     desiredDir = -1;
                     speedMult = 1.1;
                 }
-                // 合理範圍：前方有敵人時戰術移動
+                // 合理範圍：前方有敵人時戰術移動（受 ideal 約束，避免退過頭）
                 else if (nearestEnemy) {
                     const edx = nearestEnemy.x - ally.x;
                     const combatDist = role === 'tank' ? 140 : role === 'ranged' ? 320 : 220;
@@ -8318,8 +8319,14 @@ class Game {
                         desiredDir = Math.sign(edx);
                         speedMult = 0.75;
                     } else if (Math.abs(edx) < combatDist - 40) {
-                        desiredDir = -Math.sign(edx);
-                        speedMult = 0.55;
+                        // 戰術退後：但若會退過 ideal 就改成原地射擊（防止震盪）
+                        const _wantedDir = -Math.sign(edx);
+                        if (_wantedDir < 0 && ally.x <= idealX + 20) {
+                            desiredDir = 0;
+                        } else {
+                            desiredDir = _wantedDir;
+                            speedMult = 0.55;
+                        }
                     } else {
                         desiredDir = 0; // 原地射擊
                     }
@@ -9054,6 +9061,39 @@ class Game {
         if (this.allyBots) this.allyBots.forEach(b => b.drawStickFigure(cam));
         this.bots.forEach(b => b.drawStickFigure(cam));
         this.player.drawStickFigure(cam);
+
+        // 軍團模式：玩家頭上倒三角指示器（與隊友/敵人重疊時辨識）
+        if (this.mode === 'squad' && !this.player.dead && !this.player._planeMode) {
+            const _p = this.player;
+            const _px = _p.x - cam.x;
+            const _py = _p.y - _p.getH() - cam.y;
+            const _bob = Math.sin(Date.now() * 0.005) * 3;
+            const _baseY = _py - 32 + _bob; // 頭頂上方 32px
+            const _tipY  = _py - 14 + _bob; // 三角朝下指向頭頂
+            ctx.save();
+            // 外發光描邊
+            ctx.shadowColor = '#ffaa44'; ctx.shadowBlur = 12;
+            ctx.fillStyle = '#ffee44';
+            ctx.strokeStyle = '#552200';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(_px - 10, _baseY);
+            ctx.lineTo(_px + 10, _baseY);
+            ctx.lineTo(_px, _tipY);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+            // 內側 highlight 增加立體感
+            ctx.fillStyle = '#fffacc';
+            ctx.beginPath();
+            ctx.moveTo(_px - 5, _baseY + 2);
+            ctx.lineTo(_px + 5, _baseY + 2);
+            ctx.lineTo(_px, _tipY - 4);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
 
         drawMines(cam);
         drawMuzzleFlashes(cam);

@@ -145,10 +145,13 @@ HP ×1.20 / 命中率 ×1.15 / 視野 ×1.15 / 25% 激進化
 
 ### 軍團模式（squad）
 - 玩家 + 4 名隊友（從 CHAR_ROSTER 隨機抽取，排除玩家角色）
-- 隊友設定：
-  - HP = `cDef.hp × 1.10`
-  - Speed = `cDef.speed × 0.95`
-  - 反應 800ms / 命中率 0.40 / 視野 820
+- 隊友設定（精銳定位）：
+  - HP = `cDef.hp × 1.25`；前排 tank（BRAVO/FOXTROT/ECHO）額外 ×1.10（總 1.375）
+  - Speed = `cDef.speed × 1.05`；快速推進角色（CHARLIE/DELTA/GOLF）額外 ×1.10（總 1.155）
+  - 反應 800ms / 命中率 0.55 / 視野 820（命中 0.40→0.55 → 開火頻率 ×1.4）
+  - 出傷 ×1.15（隊友彈藥精銳化）；衝鋒模式中再 ×1.2（疊加 ×1.38）
+  - 追趕曲線：`speedMult = min(5, 1 + behind/130)`；落後 200px = 2.54×、500px = 4.85×
+  - 陣型 maxAhead：tank 280 / support 140 / ranged 40；maxBehind：ranged -100 / 其他 -50
   - 繼承角色被動（passiveDodge、passiveBladeLifesteal）
   - 各自有 `_allyAbilityCD` 施放專屬能力
 - 敵人強化：HP +20%、命中 +15%、視野 +15%、25% 機率激進化

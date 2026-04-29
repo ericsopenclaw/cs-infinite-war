@@ -2301,7 +2301,11 @@ class Character {
                 this.explosiveRounds--;
             }
         }
-        // 衝鋒模式（D1）：squad 全員出傷 ×1.2
+        // 軍團隊友出傷加成（精銳定位 ×1.15）
+        if (this.isSquadAlly && typeof def.damage === 'number') {
+            def = Object.assign({}, def, { damage: Math.round(def.damage * 1.15) });
+        }
+        // 衝鋒模式（D1）：squad 全員出傷 ×1.2（與隊友 1.15 疊加 → 隊友衝鋒中 ×1.38）
         if (game && game._squadCommand === 'charge' && (this instanceof Player || this.isSquadAlly)) {
             if (typeof def.damage === 'number') {
                 def = Object.assign({}, def, { damage: Math.round(def.damage * 1.2) });
@@ -7676,13 +7680,20 @@ class Game {
                 const cDef = allyCharDefs[i] || CHAR_ROSTER[0];
                 const spawnX = 120 + i * 80;
                 const ally = new Bot(spawnX, GROUND_Y - 10, 'ct', cDef.name, 'hard', 'hard');
-                // 套用該角色的完整設定
+                // 套用該角色的完整設定（精銳定位：HP 1.25 / Speed 1.05 / 命中 0.55）
                 ally._charDef    = cDef;
-                ally.hp          = ally._maxHp = Math.round(cDef.hp * 1.10); // 110% HP（降低）
-                ally.speed       = cDef.speed * 0.95;
+                ally.hp          = ally._maxHp = Math.round(cDef.hp * 1.25);
+                ally.speed       = cDef.speed * 1.05;
                 ally.armor       = cDef.armor || 0;
                 ally.weapons     = [...cDef.weapons];
                 ally.currentWeaponIdx = 0;
+                // 角色定位額外加成：tank 抗打 +10%（總 1.375）；快速推進角色 速度 +10%（總 1.155）
+                if (cDef.id === 'bravo' || cDef.id === 'foxtrot' || cDef.id === 'echo') {
+                    ally.hp = ally._maxHp = Math.round(ally._maxHp * 1.10);
+                }
+                if (cDef.id === 'charlie' || cDef.id === 'delta' || cDef.id === 'golf') {
+                    ally.speed *= 1.10;
+                }
                 // 彈藥：有限備彈（5 倍一般量，逼近無限但有節制）
                 ally.mag     = Object.assign({
                     pistol:12, ak47:30, m4a1:30, awp:5, shotgun:8, smg:30, dual_pistol:24, knife:Infinity, blade:Infinity
@@ -7691,10 +7702,10 @@ class Game {
                     pistol:300, ak47:450, m4a1:450, awp:75, shotgun:160,
                     smg:600, dual_pistol:480, knife:Infinity, blade:Infinity
                 };
-                // 中上精度 AI（下調讓玩家仍是主力）
-                ally.reactTime = 800;      // 500→800（比敵人快但不極端）
-                ally.accuracy  = 0.40;     // 0.52→0.40（比普通兵強但不如菁英）
-                ally.visionRange = 820;    // 850→820
+                // 高精度 AI（讓隊友能跟玩家分擔火力）
+                ally.reactTime = 800;
+                ally.accuracy  = 0.55;     // 0.40 → 0.55（開火頻率 ~×1.4）
+                ally.visionRange = 820;
                 ally.isAlly = true;
                 ally.isAggressive = true;
                 ally.isSquadAlly = true;
@@ -8278,13 +8289,13 @@ class Game {
                 let speedMult = 1.0;
                 let urgentCatchUp = false; // 是否處於緊急追趕
 
-                // 落後距離：採連續倍率，越遠跑越快，但有上限 (4×)
+                // 落後距離：採連續倍率，越遠跑越快，cap 5×（積極追趕）
                 if (dx < -60) {
                     desiredDir = 1;
-                    // 倍率：-60px=1.2× / -200px=2.0× / -500px=3.5× / -1000px=4.0×(上限)
+                    // 倍率：-60=1.46× / -200=2.54× / -500=4.85× / -1000=5.0×(上限)
                     const behind = -dx;
-                    speedMult = Math.min(4.0, 1.0 + behind / 180);
-                    urgentCatchUp = behind > 150;
+                    speedMult = Math.min(5.0, 1.0 + behind / 130);
+                    urgentCatchUp = behind > 120;
                 }
                 // 太靠前方（前排除外，前排可以推進）
                 else if (role !== 'tank' && dx > 200) {
@@ -8312,9 +8323,9 @@ class Game {
                     } else {
                         desiredDir = 0; // 原地射擊
                     }
-                    // 超出陣型限制時拉回（除了 tank 可以衝前；集火模式放寬以便追擊遠處目標）
-                    const maxAhead = _focusOn ? 800 : (role === 'tank' ? 220 : role === 'support' ? 120 : 20);
-                    const maxBehind = _focusOn ? -300 : (role === 'ranged' ? -200 : -60);
+                    // 超出陣型限制時拉回（tank 加大前推、ranged 收緊後距、focus/charge 模式放寬）
+                    const maxAhead = _focusOn ? 800 : (role === 'tank' ? 280 : role === 'support' ? 140 : 40);
+                    const maxBehind = _focusOn ? -300 : (role === 'ranged' ? -100 : -50);
                     if (desiredDir > 0 && dx > maxAhead) desiredDir = 0;
                     if (desiredDir < 0 && dx < maxBehind) desiredDir = 0;
                 }

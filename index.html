@@ -249,10 +249,17 @@ const SFX = {
         synth({ freq:380, freq2:280, duration:0.035, vol:0.06, type:'sine' });
     },
     carouselLock: () => {
-        // 卡榫鎖定：雙擊像保險櫃旋鈕卡到位
-        synth({ freq:220, freq2:110, duration:0.08,  vol:0.22, type:'square' });
-        setTimeout(() => { synth({ freq:140, freq2:70, duration:0.07, vol:0.16, type:'square' }); }, 45);
-        setTimeout(() => { synth({ noise:true, duration:0.04, vol:0.08 }); }, 60);
+        // 鎖定卡榫：金屬撞擊（短促有力）
+        // 同步發 4 個 layer：低頻 thud + 中頻金屬底 + 高頻亮片 + 厚噪音 → 同瞬間 BANG
+        synth({ freq: 90,   freq2: 35,  duration: 0.18, vol: 0.55, type: 'square'   });
+        synth({ freq: 220,  freq2: 70,  duration: 0.10, vol: 0.40, type: 'sawtooth' });
+        synth({ freq: 2600, freq2: 700, duration: 0.06, vol: 0.32, type: 'square'   });
+        synth({ noise: true, duration: 0.09, vol: 0.45 });
+        // 30ms 後一聲較輕的金屬餘震（讓鎖定感更實在）
+        setTimeout(() => {
+            synth({ freq: 60, freq2: 22, duration: 0.10, vol: 0.22, type: 'square' });
+            synth({ noise: true, duration: 0.04, vol: 0.12 });
+        }, 30);
     },
     hitFlesh: () => {
         // 子彈打中肉體：短促悶聲（噪音 + 低頻）
@@ -8468,7 +8475,8 @@ class Game {
                         ally.vy = -Math.min(20, 13 + heightDiff / 12);
                         ally.vx = desiredDir * baseSpeed * 1.6;
                         ally.onGround = false;
-                        ally.jumpTimer = 400;
+                        // 攀爬冷卻拉長：避免反覆嘗試同一平台失敗造成持續彈跳；若真的沒上去 1.2s 後再試
+                        ally.jumpTimer = 1200;
                     }
                 }
 
@@ -8487,12 +8495,9 @@ class Game {
                         ally.onGround = false;
                         ally.jumpTimer = urgentCatchUp ? 300 : 500;
                     }
-                    // 玩家在高處時主動起跳（放寬條件：不限於 urgentCatchUp）
-                    if (!blocked && playerY < ally.y - 60 && dx < -30) {
-                        ally.vy = -16;
-                        ally.onGround = false;
-                        ally.jumpTimer = 400;
-                    }
+                    // 舊「玩家在上方就推測性跳一下」分支已移除：
+                    // 沒目標平台就跳 → 落回原地 → CD 過了又跳，造成持續無意義彈跳。
+                    // 真的需要爬上去由上方「垂直攀爬」分支處理（會找 bestPlat 才跳）。
                 }
                 if (ally.jumpTimer > 0) ally.jumpTimer -= dt;
 

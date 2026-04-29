@@ -8251,9 +8251,9 @@ class Game {
                     return waterZones.some(wz =>
                         ax > wz.x - 25 && ax < wz.x + wz.w + 25 && wz.w > 280);
                 };
-                // 檢查跳躍路徑上是否有可落腳平台/船隻（0~420px 前方）
+                // 檢查跳躍路徑上是否有可落腳平台/船隻（0~600px 前方；600 約等於最大跳躍水平距離）
                 const jumpLandingAvailable = (dir) => {
-                    for (let d = 60; d <= 420; d += 30) {
+                    for (let d = 60; d <= 600; d += 30) {
                         const tx = ally.x + dir * d;
                         // 附近有平台頂可落腳 (y 在隊友下方 100~300px 內)
                         const hasLanding = solidRects.some(r =>
@@ -8421,11 +8421,14 @@ class Game {
                     } else if (landingDist > 0 && !ally.onGround) {
                         // 空中：持續朝落腳點推進
                         ally.vx = moveDir * baseSpeed * 1.8;
-                    } else if (tooWide && !playerCrossedWater) {
-                        // 過寬且沒有可落腳點 → 停下等
+                    } else if (tooWide) {
+                        // 寬水域 + 沒落腳點 → 一律停下等船（即使玩家已過去；瞬移救援會處理長期擱淺）
+                        // 過去的「玩家已過 → 大跳」是寬水自殺，已移除
                         ally.vx = 0;
+                        // 標記正在等船（讓救援邏輯延長 grace）
+                        ally._waitingForBoat = true;
                     } else if (ally.onGround) {
-                        // 玩家已跨水但無落腳點 → 嘗試大跳
+                        // 窄水（≤280px）且無落腳點 → 大跳（短水可跳過）
                         ally.vy = -17;
                         ally.vx = moveDir * baseSpeed * 2.2;
                         ally.onGround = false;
@@ -8436,6 +8439,9 @@ class Game {
                         // 空中持續推進
                         ally.vx = moveDir * baseSpeed * 1.8;
                     }
+                } else {
+                    // 不在水域邊：清掉等船旗標
+                    if (ally._waitingForBoat) ally._waitingForBoat = false;
                 }
 
                 // ── 垂直攀爬：玩家在更高的平台時，尋找可跳上的台階 ──
@@ -8516,13 +8522,15 @@ class Game {
                     !b.dead && Math.abs(b.x - ally.x) < 350 && Math.abs(b.y - ally.y) < 200
                 );
                 const _minDelayMet = (ally._offScreenT || 0) > 2500;
-                const _hardLimit   = (ally._offScreenT || 0) > 8000;
+                // 等船時延長 hard limit 到 16s（船週期約 26s，給時間搖回近岸範圍再上船）
+                const _waitingBoat = !!ally._waitingForBoat;
+                const _hardLimit   = (ally._offScreenT || 0) > (_waitingBoat ? 16000 : 8000);
                 const _stuckOff    = _offScreenLeft && (ally._stuckTimer || 0) > 1500;
                 const _farOff      = _offScreenLeft && (-dx) > 1500;
                 let _shouldRescue = false;
                 if (_offScreenLeft && ally._teleportCD <= 0) {
-                    if (_hardLimit)                                          _shouldRescue = true;
-                    else if (_minDelayMet && !_rearFightingNearby)           _shouldRescue = (_stuckOff || _farOff);
+                    if (_hardLimit)                                                _shouldRescue = true;
+                    else if (_minDelayMet && !_rearFightingNearby && !_waitingBoat) _shouldRescue = (_stuckOff || _farOff);
                 }
                 if (_shouldRescue) {
                     const tpX = _camLeft + 50 + ai * 30; // 畫面左緣稍內，錯位

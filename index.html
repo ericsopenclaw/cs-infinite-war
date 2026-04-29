@@ -7100,37 +7100,181 @@ function drawHUD(player, bots, cam, gameRef) {
         ctx.globalAlpha = 1;
     }
 
-    // ---- 右上角：計分板（暫停按鈕下方，避免重疊）----
-    const sbRowH = 24;
-    const sbY0 = 44; // 暫停按鈕佔 y:8~34，計分板從 44 開始
-    ctx.fillStyle = 'rgba(0,0,0,0.72)';
-    ctx.fillRect(GW - 240, sbY0, 232, 34 + (bots.length + 1) * sbRowH);
-    ctx.strokeStyle = '#334455'; ctx.lineWidth = 1.5;
-    ctx.strokeRect(GW - 240, sbY0, 232, 34 + (bots.length + 1) * sbRowH);
+    // ---- 右上角：戰場狀態 HUD（替代舊雜兵清單，聚焦玩家 / 軍團 / 威脅 / 場景）----
+    {
+        const sbX = GW - 240, sbW = 232;
+        const sbY0 = 44;          // 暫停按鈕 y:8~34，HUD 從 44 開始
+        const padX = 8, lineH = 14;
+        const sectionGap = 6;
 
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#6688aa';
-    ctx.font = 'bold 11px Courier New';
-    ctx.fillText('SCOREBOARD', GW - 228, sbY0 + 16);
+        // ─── 預先收集資料 ───
+        const enemies = bots.filter(b => b.team !== 'ct' && !b.dead);
+        const liveBoss = enemies.filter(b => b.isBoss);
+        const liveElite = enemies.filter(b => b.isElite && !b.isBoss);
+        const liveMobs = enemies.filter(b => !b.isElite && !b.isBoss);
 
-    ctx.fillStyle = '#88ccff';
-    ctx.font = 'bold 13px Courier New';
-    ctx.fillText(`${player.name} (CT)`, GW - 228, sbY0 + 38);
-    ctx.textAlign = 'right';
-    ctx.fillText(`${player.kills} / ${player.deaths}`, GW - 14, sbY0 + 38);
+        const isSquad = !!(gameRef && gameRef.mode === 'squad');
+        const squadList = isSquad ? (gameRef._squadRoster || gameRef.allyBots || []) : [];
 
-    bots.forEach((bot, i) => {
-        const y = sbY0 + 38 + (i + 1) * sbRowH;
+        // ─── 動態高度計算（依當前可見內容決定）───
+        const headerH = 22;
+        const playerH = 18 + 12;                       // 名字列 + HP 條
+        const squadHeaderH = isSquad && squadList.length > 0 ? 16 : 0;
+        const squadRowsH = isSquad ? squadList.length * lineH : 0;
+        const threatsHeaderH = 16;
+        const bossLines = liveBoss.length;
+        const eliteLines = Math.min(liveElite.length, 2); // 最多列 2 隻菁英，其餘併入 ×N
+        const eliteOverflow = Math.max(0, liveElite.length - 2);
+        const threatsRowsH = bossLines * 24 + eliteLines * lineH + lineH; // 雜兵 / 菁英摘要列固定一行
+        const totalH = headerH + playerH + sectionGap
+                     + squadHeaderH + squadRowsH + (squadHeaderH ? sectionGap : 0)
+                     + threatsHeaderH + threatsRowsH + 8;
+
+        // ─── 面板背景 ───
+        ctx.fillStyle = 'rgba(2,8,18,0.86)';
+        ctx.fillRect(sbX, sbY0, sbW, totalH);
+        ctx.strokeStyle = '#1a4466'; ctx.lineWidth = 1.5;
+        ctx.strokeRect(sbX, sbY0, sbW, totalH);
+        ctx.fillStyle = '#1a4a7a'; ctx.fillRect(sbX, sbY0, sbW, 2); // 頂部彩條
+
+        let cy = sbY0 + 14;
+
+        // ─── Header ───
         ctx.textAlign = 'left';
-        ctx.fillStyle = bot.dead ? '#444'
-            : (bot.team === 'ct' ? '#88ccff'
-            : (bot.isBoss ? '#ff4466'
-            : (bot.isElite ? '#dd88ff' : '#ffaa44')));
-        ctx.font = '12px Courier New';
-        ctx.fillText(`${bot.name} (${bot.team.toUpperCase()})`, GW - 228, y);
+        ctx.font = 'bold 11px Courier New';
+        ctx.fillStyle = '#4488bb';
+        ctx.fillText('◤ TACTICAL HUD', sbX + padX, cy);
         ctx.textAlign = 'right';
-        ctx.fillText(`${bot.kills} / ${bot.deaths}`, GW - 14, y);
-    });
+        ctx.fillStyle = '#446677';
+        ctx.font = '9px Courier New';
+        ctx.fillText('K / D', sbX + sbW - padX, cy);
+        cy += 10;
+
+        // 分隔線
+        ctx.strokeStyle = '#234'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(sbX + padX, cy); ctx.lineTo(sbX + sbW - padX, cy); ctx.stroke();
+        cy += 8;
+
+        // ─── 玩家列 ───
+        const pHpPct = Math.max(0, Math.min(1, player.hp / (player._maxHp || 1)));
+        ctx.textAlign = 'left';
+        ctx.font = 'bold 13px Courier New';
+        ctx.fillStyle = player.dead ? '#666' : '#88ccff';
+        ctx.fillText(`${player.name} (CT)`, sbX + padX, cy);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = player.dead ? '#666' : '#aadfff';
+        ctx.fillText(`${player.kills} / ${player.deaths}`, sbX + sbW - padX, cy);
+        cy += 6;
+
+        // 玩家 HP 條
+        const hpBarX = sbX + padX, hpBarW = sbW - padX * 2, hpBarH = 8;
+        ctx.fillStyle = '#10202c'; ctx.fillRect(hpBarX, cy, hpBarW, hpBarH);
+        const hpCol = pHpPct > 0.5 ? '#33dd66' : (pHpPct > 0.25 ? '#ffcc33' : '#ff4444');
+        ctx.fillStyle = hpCol; ctx.fillRect(hpBarX, cy, hpBarW * pHpPct, hpBarH);
+        ctx.strokeStyle = '#0e1a26'; ctx.lineWidth = 1;
+        ctx.strokeRect(hpBarX, cy, hpBarW, hpBarH);
+        ctx.font = '8px Courier New';
+        ctx.fillStyle = '#cfe7ff';
+        ctx.textAlign = 'right';
+        ctx.fillText(`${Math.ceil(player.hp)} / ${player._maxHp}`, hpBarX + hpBarW - 2, cy + hpBarH - 1);
+        cy += hpBarH + sectionGap;
+
+        // ─── SQUAD 區塊（軍團模式才顯示）───
+        if (isSquad && squadList.length > 0) {
+            ctx.textAlign = 'left';
+            ctx.font = 'bold 10px Courier New';
+            ctx.fillStyle = '#4488bb';
+            ctx.fillText('◇ SQUAD', sbX + padX, cy + 10);
+            // KIA 統計
+            const kiaCount = squadList.filter(a => a.dead).length;
+            ctx.textAlign = 'right';
+            ctx.fillStyle = kiaCount > 0 ? '#ff7766' : '#446677';
+            ctx.font = '9px Courier New';
+            ctx.fillText(`KIA ${kiaCount}/${squadList.length}`, sbX + sbW - padX, cy + 10);
+            cy += 14;
+
+            squadList.forEach(ally => {
+                ctx.textAlign = 'left';
+                ctx.font = '11px Courier New';
+                if (ally.dead) {
+                    ctx.fillStyle = '#553333';
+                    ctx.fillText(`✕ ${ally.name}`, sbX + padX, cy + 10);
+                    ctx.textAlign = 'right';
+                    ctx.fillText(`KIA`, sbX + sbW - padX, cy + 10);
+                } else {
+                    const aHpPct = Math.max(0, Math.min(1, ally.hp / (ally._maxHp || 1)));
+                    const aCol = aHpPct > 0.4 ? '#88ccff' : (aHpPct > 0.2 ? '#ffcc55' : '#ff7766');
+                    ctx.fillStyle = aCol;
+                    ctx.fillText(`● ${ally.name}`, sbX + padX, cy + 10);
+                    ctx.textAlign = 'right';
+                    ctx.fillStyle = '#aadfff';
+                    ctx.fillText(`${ally.kills} / ${ally.deaths}`, sbX + sbW - padX, cy + 10);
+                }
+                cy += lineH;
+            });
+            cy += sectionGap;
+        }
+
+        // ─── THREATS 區塊 ───
+        ctx.textAlign = 'left';
+        ctx.font = 'bold 10px Courier New';
+        ctx.fillStyle = '#cc5566';
+        ctx.fillText('◆ THREATS', sbX + padX, cy + 10);
+        cy += 14;
+
+        // BOSS（含血條）
+        liveBoss.forEach(boss => {
+            const bHpPct = Math.max(0, Math.min(1, boss.hp / (boss._maxHp || 1)));
+            ctx.textAlign = 'left';
+            ctx.font = 'bold 11px Courier New';
+            ctx.fillStyle = '#ff5577';
+            ctx.fillText(`👑 ${boss.name}`, sbX + padX, cy + 10);
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#ffaabb';
+            ctx.font = '9px Courier New';
+            ctx.fillText(`${Math.ceil(bHpPct * 100)}%`, sbX + sbW - padX, cy + 10);
+            cy += 12;
+            // 血條
+            const bbX = sbX + padX, bbW = sbW - padX * 2, bbH = 6;
+            ctx.fillStyle = '#200008'; ctx.fillRect(bbX, cy, bbW, bbH);
+            const bossGr = ctx.createLinearGradient(bbX, 0, bbX + bbW, 0);
+            bossGr.addColorStop(0, '#cc0033'); bossGr.addColorStop(1, '#ff6600');
+            ctx.fillStyle = bossGr; ctx.fillRect(bbX, cy, bbW * bHpPct, bbH);
+            ctx.strokeStyle = '#552233'; ctx.lineWidth = 1;
+            ctx.strokeRect(bbX, cy, bbW, bbH);
+            cy += bbH + 6;
+        });
+
+        // 菁英（最多列前兩隻）
+        for (let ei = 0; ei < eliteLines; ei++) {
+            const el = liveElite[ei];
+            const eHpPct = Math.max(0, Math.min(1, el.hp / (el._maxHp || 1)));
+            ctx.textAlign = 'left';
+            ctx.font = '11px Courier New';
+            ctx.fillStyle = '#dd88ff';
+            ctx.fillText(`✦ ${el.name}`, sbX + padX, cy + 10);
+            // 血量條（短）
+            const ebX = sbX + sbW - padX - 56, ebW = 56, ebH = 5;
+            ctx.fillStyle = '#1a1028'; ctx.fillRect(ebX, cy + 4, ebW, ebH);
+            ctx.fillStyle = '#aa66dd'; ctx.fillRect(ebX, cy + 4, ebW * eHpPct, ebH);
+            ctx.strokeStyle = '#332244'; ctx.strokeRect(ebX, cy + 4, ebW, ebH);
+            cy += lineH;
+        }
+
+        // 菁英溢出 + 雜兵 摘要列
+        ctx.textAlign = 'left';
+        ctx.font = '11px Courier New';
+        const summaryParts = [];
+        if (eliteOverflow > 0) summaryParts.push(`✦ 菁英 +${eliteOverflow}`);
+        summaryParts.push(`雜兵 ×${liveMobs.length}`);
+        ctx.fillStyle = '#ffaa44';
+        ctx.fillText(summaryParts.join('  ·  '), sbX + padX, cy + 10);
+        if (liveBoss.length === 0 && liveElite.length === 0 && liveMobs.length === 0) {
+            ctx.fillStyle = '#446677';
+            ctx.fillText('— 戰區肅清 —', sbX + padX, cy + 10);
+        }
+        cy += lineH;
+    }
 
     // ---- Kill Feed ----
     ctx.textAlign = 'right';

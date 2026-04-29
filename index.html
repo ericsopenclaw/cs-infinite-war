@@ -249,17 +249,28 @@ const SFX = {
         synth({ freq:380, freq2:280, duration:0.035, vol:0.06, type:'sine' });
     },
     carouselLock: () => {
-        // 鎖定卡榫：金屬撞擊（短促有力）
-        // 同步發 4 個 layer：低頻 thud + 中頻金屬底 + 高頻亮片 + 厚噪音 → 同瞬間 BANG
-        synth({ freq: 90,   freq2: 35,  duration: 0.18, vol: 0.55, type: 'square'   });
-        synth({ freq: 220,  freq2: 70,  duration: 0.10, vol: 0.40, type: 'sawtooth' });
-        synth({ freq: 2600, freq2: 700, duration: 0.06, vol: 0.32, type: 'square'   });
-        synth({ noise: true, duration: 0.09, vol: 0.45 });
-        // 30ms 後一聲較輕的金屬餘震（讓鎖定感更實在）
-        setTimeout(() => {
-            synth({ freq: 60, freq2: 22, duration: 0.10, vol: 0.22, type: 'square' });
-            synth({ noise: true, duration: 0.04, vol: 0.12 });
-        }, 30);
+        // 鎖定卡榫：金屬撞擊 + 漸弱回聲
+        // 一擊由 5 個非諧波高頻 partials（鐘聲式金屬泛音）+ 低頻 thud + 噪音 transient 組成。
+        // 之後排 4 段時間遞延的 echo，每段音量遞減、pitch 微降（×0.98 / ×0.96 …）、
+        // 高頻 partials 隨次數降低（bright 衰減）模擬空間吸收，產生自然的回聲尾。
+        const strike = (volMult, pitchMult, bright) => {
+            synth({ freq:  720 * pitchMult, freq2: 320 * pitchMult, duration: 0.12, vol: 0.30 * volMult,                  type: 'square'   });
+            synth({ freq: 1015 * pitchMult, freq2: 450 * pitchMult, duration: 0.10, vol: 0.22 * volMult * bright,         type: 'square'   });
+            synth({ freq: 1330 * pitchMult, freq2: 580 * pitchMult, duration: 0.09, vol: 0.18 * volMult * bright,         type: 'square'   });
+            synth({ freq: 1665 * pitchMult, freq2: 720 * pitchMult, duration: 0.07, vol: 0.14 * volMult * bright * bright, type: 'square'   });
+            synth({ freq: 2120 * pitchMult, freq2: 950 * pitchMult, duration: 0.06, vol: 0.10 * volMult * bright * bright, type: 'sawtooth' });
+            // 低頻 thud（撞擊體感）
+            synth({ freq:  110 * pitchMult, freq2:  32 * pitchMult, duration: 0.16, vol: 0.45 * volMult,                  type: 'sawtooth' });
+            // 噪音 transient（衝擊瞬間的脆度，echo 中也保留少量）
+            synth({ noise: true, duration: 0.06, vol: 0.40 * volMult * bright });
+        };
+        // 初始重擊
+        strike(1.00, 1.000, 1.00);
+        // 4 段漸弱回聲：間隔逐漸加大、音量幾何衰減、pitch 微降、高頻吸收
+        setTimeout(() => strike(0.50, 0.985, 0.70), 90);
+        setTimeout(() => strike(0.28, 0.970, 0.45), 200);
+        setTimeout(() => strike(0.14, 0.955, 0.25), 340);
+        setTimeout(() => strike(0.06, 0.940, 0.12), 500);
     },
     hitFlesh: () => {
         // 子彈打中肉體：短促悶聲（噪音 + 低頻）

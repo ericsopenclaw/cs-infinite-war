@@ -3645,8 +3645,8 @@ class Character {
             ctx.stroke();
         }
 
-        // ── 敵方軍團裝備細節（普通兵 / 菁英）──
-        if (this.team === 't' && !this.dead) {
+        // ── 敵方軍團裝備細節（普通兵 / 菁英；屍體也保留裝備一致美術）──
+        if (this.team === 't') {
             const isElite = this.isElite;
             const torsoH = hipY - neckY;
 
@@ -5435,16 +5435,30 @@ class Bot extends Character {
         // 狀態機
         switch (this.state) {
             case 'patrol': {
-                // 持續往最近玩家方向靠近
-                const nearestPl = players && players[0];
-                if (nearestPl && !nearestPl.dead) {
+                // 持續往最近的存活我方目標靠近（含玩家 + 軍團隊友），避免單純鎖死 players[0] 而呆滯
+                let nearestPl = null, nearestPlD = Infinity;
+                if (players && players.length) {
+                    for (const p of players) {
+                        if (!p || p.dead) continue;
+                        const _pd = Math.abs(p.x - this.x);
+                        if (_pd < nearestPlD) { nearestPlD = _pd; nearestPl = p; }
+                    }
+                }
+                if (nearestPl) {
                     this.patrolDir = (nearestPl.x > this.x) ? 1 : -1;
+                    // 若距離過遠（> visionRange × 1.5）且非激進型，提速 1.4× 推進，避免被甩遠後永久走丟
+                    if (nearestPlD > (this.visionRange || 700) * 1.5) {
+                        this._farPursuit = true;
+                    } else {
+                        this._farPursuit = false;
+                    }
                 } else {
                     this.patrolTimer -= dt;
                     if (this.patrolTimer <= 0) {
                         this.patrolTimer = 1500 + Math.random() * 2000;
                         this.patrolDir *= -1;
                     }
+                    this._farPursuit = false;
                 }
                 // ── 水域迴避：偵測前方是否有水域，非戰鬥時掉頭 ──
                 const lookAheadX = this.x + this.patrolDir * 60;
@@ -5462,7 +5476,9 @@ class Bot extends Character {
                 const pressureSpeedMult = this.isAggressive
                     ? 1 + globalPressureLevel * 0.50
                     : 1 + globalPressureLevel * 0.15;
-                this.vx = this.patrolDir * this.speed * 0.55 * pressureSpeedMult;
+                // 遠距追擊加成（避免脫戰太遠永遠走不到）
+                const farPursuitMult = this._farPursuit ? 1.6 : 1.0;
+                this.vx = this.patrolDir * this.speed * 0.55 * pressureSpeedMult * farPursuitMult;
                 // 邊界反彈
                 if (this.x < 50) this.patrolDir = 1;
                 if (this.x > 999999 - 50) this.patrolDir = -1;
@@ -9371,6 +9387,35 @@ class Game {
                 const hpPct = ally.hp / ally._maxHp;
                 const { role, idx } = allyRoles[ai];
 
+                // ── 瞭望台脫困：若隊友站在瞭望台高處（>= 80px 高於玩家）且玩家不在塔上，
+                //                 視為「卡在塔上」，立即傳送回地面玩家身旁的 idealX 位置
+                if (typeof watchtowers !== 'undefined' && watchtowers.length > 0) {
+                    const _onTowerHigh = watchtowers.some(t =>
+                        ally.x >= t.x - 10 && ally.x <= t.x + t.w + 10 &&
+                        (playerY - ally.y) > 80
+                    );
+                    if (_onTowerHigh) {
+                        const _playerOnTower = watchtowers.some(t =>
+                            this.player.x >= t.x - 10 && this.player.x <= t.x + t.w + 10 &&
+                            (playerY - this.player.y) < 60
+                        ) || this.player.nearWatchtowerTop;
+                        if (!_playerOnTower) {
+                            // 強制下塔：vy 推往下方並橫向漂回 idealX 方向
+                            ally.vy = Math.max(ally.vy, 8);
+                            ally.onGround = false;
+                            // 暫時略過下方戰鬥/陣型 AI（讓 super.update 物理把人帶下來）
+                            ally._dropOffTowerTimer = 600;
+                        }
+                    }
+                }
+                // 若還在脫困 timer 內，跳過後續 AI 並讓 ally 繼續往下掉
+                if (ally._dropOffTowerTimer && ally._dropOffTowerTimer > 0) {
+                    ally._dropOffTowerTimer -= 16;
+                    ally.vx = (playerX > ally.x ? 1 : -1) * baseSpeed * 0.6;
+                    ally.facing = playerX > ally.x ? 1 : -1;
+                    return;
+                }
+
                 // 水域偵測（任意高度都要偵測，因為走下平台會掉進水裡）
                 const waterAhead = (dir) => {
                     const ax = ally.x + dir * 60;
@@ -9405,23 +9450,32 @@ class Game {
                 // 完全不瞬移。落後就是落後，靠跑跳追上。
 
                 // 尋找前方敵人 — 偏好 ally 前方目標，忽略遠處後方殿後敵以推進
+                // 後方敵人僅當「貼身」（< 120px）才算威脅，避免 200~500px 的鬆散尾隨敵
+                // 把隊友拉回「跑來跑去打後敵→前敵出現→再跑回去」的擺盪
                 const forwardEnemies = enemies.filter(e =>
                     e.x > playerX - 150 && Math.abs(e.x - ally.x) < 520
                 );
                 // 將 forwardEnemies 拆成「ally 前方/同位」vs「ally 後方」
                 const aheadOfAlly = forwardEnemies.filter(e => (e.x - ally.x) >= -40);
+                // 後方但「貼身」的敵人（threat 範圍）— 不到 120px 才會讓 ally 轉身
+                const closeRearThreats = forwardEnemies.filter(e => {
+                    const _ex = e.x - ally.x;
+                    return _ex < -40 && _ex > -120;
+                });
                 let nearestEnemy = null;
                 if (aheadOfAlly.length > 0) {
                     nearestEnemy = aheadOfAlly.reduce((a, b) =>
                         Math.abs(a.x - ally.x) < Math.abs(b.x - ally.x) ? a : b);
-                } else if (forwardEnemies.length > 0) {
-                    // 只有後方敵人 — 健康時不糾纏，低血才轉身打
-                    if (hpPct < 0.55) {
-                        nearestEnemy = forwardEnemies.reduce((a, b) =>
-                            Math.abs(a.x - ally.x) < Math.abs(b.x - ally.x) ? a : b);
-                    }
-                    // hp > 55% 時 nearestEnemy = null → 走 fallback「沒敵人」分支推進
+                } else if (closeRearThreats.length > 0) {
+                    // 只有貼身後方敵人才轉身打（120px 內），否則繼續推進
+                    nearestEnemy = closeRearThreats.reduce((a, b) =>
+                        Math.abs(a.x - ally.x) < Math.abs(b.x - ally.x) ? a : b);
+                } else if (forwardEnemies.length > 0 && hpPct < 0.30) {
+                    // 低血才在中距離後方敵糾纏（hpPct 從 0.55 收緊到 0.30，避免常態被牽制）
+                    nearestEnemy = forwardEnemies.reduce((a, b) =>
+                        Math.abs(a.x - ally.x) < Math.abs(b.x - ally.x) ? a : b);
                 }
+                // 否則 nearestEnemy = null → 走 fallback「沒敵人」分支推進
                 // 集火模式：強制鎖定 _focusTarget（即使較遠也視為主要交戰目標）
                 const _focusOn = _squadCmd === 'focus' && this._focusTarget && !this._focusTarget.dead;
                 if (_focusOn) nearestEnemy = this._focusTarget;
@@ -13741,14 +13795,13 @@ function drawMenu() {
 
             // ── LAYER 6：鎖定後的內嵌模式滾輪 drum（中央卡且 carouselLockT >= 0.95 才畫）──
             if (isCenter && carouselLockT >= 0.95) {
-                // 與上方技能列表保留呼吸空間：drum 高 56，距底部 10，上緣再留 22 給 header 條
+                // 與上方技能列表保留呼吸空間：drum 高 50，距底部 8（drum 內已有刻度/LED 指示，移除外部 header）
                 const _drumW = cw - 16;
-                const _drumH = 56;
+                const _drumH = 50;
                 const _drumX = x0 + 8;
-                const _drumY = y0 + chh - _drumH - 14;
+                const _drumY = y0 + chh - _drumH - 8;
                 const _drumCX = _drumX + _drumW / 2;
                 const _drumCY = _drumY + _drumH / 2;
-                const _hdrY   = _drumY - 18; // 軍規分隔條 + 標題位置
                 const _modeNames  = ['單人作戰', '軍團作戰'];
                 const _modeSubs   = ['SOLO  OPS', 'SQUAD OPS'];
                 const _modeColors = ['#44ff88', '#55aaff'];
@@ -13760,29 +13813,8 @@ function drawMenu() {
 
                 ctx.save();
 
-                // ── 軍規分隔條（drum 上方，與技能列表清楚分隔）──
-                ctx.save();
-                // 雙色細條 — 左暗右亮，中央方塊菱形
-                ctx.fillStyle = ch.accentColor + '20';
-                ctx.fillRect(_drumX, _hdrY, _drumW, 1);
-                ctx.fillStyle = ch.accentColor + '88';
-                ctx.fillRect(_drumX + _drumW * 0.05, _hdrY, _drumW * 0.30, 1);
-                ctx.fillRect(_drumX + _drumW * 0.65, _hdrY, _drumW * 0.30, 1);
-                // 中央菱形分隔點
-                ctx.save();
-                ctx.translate(_drumCX, _hdrY + 0.5);
-                ctx.rotate(Math.PI / 4);
-                ctx.fillStyle = ch.accentColor + 'cc';
-                ctx.fillRect(-2.5, -2.5, 5, 5);
-                ctx.restore();
-                // 標題文字
-                ctx.fillStyle = '#5a6e88' + (_hov ? 'ff' : 'aa');
-                ctx.font = `bold ${Math.round(cw * 0.040)}px Courier New`;
-                ctx.textAlign = 'center';
-                ctx.fillText('OPERATION  MODE  ◆  滾輪切換', _drumCX, _hdrY + 13);
-                ctx.restore();
-
-                // ── 金屬底框（drum 本體）──
+                // ── 金屬底框（drum 本體；drum 自身已有 LIVE LED + chevron + M-01/M-02 + 流動指標，
+                //              不需額外 header 文字，避免與上方技能列重疊）──
                 const _r = 6;
                 // 外緣陰影
                 ctx.save();

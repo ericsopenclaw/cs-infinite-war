@@ -442,6 +442,17 @@ function bgmToggleMute() {
     if (bgmGain) bgmGain.gain.setTargetAtTime(bgmMuted ? 0 : 0.16, audioCtx.currentTime, 0.05);
 }
 
+// 手榴彈購買上限（防止後期軍功大量累積買爆破壞平衡）
+// ECHO 爆破專家最高、JULIET 工程兵次之、BRAVO 重裝、其餘 3 顆
+function getGrenadeCap(charDef) {
+    if (!charDef) return 3;
+    const id = charDef.id;
+    if (id === 'echo')   return 8;  // 爆破專家：起手 3 + 5 可購
+    if (id === 'juliet') return 6;  // 工程兵：起手 2 + 4 可購
+    if (id === 'bravo')  return 5;  // 重裝衝鋒：起手 2 + 3 可購
+    return 3;                       // 其他：起手 1 + 2 可購
+}
+
 // 同音冷卻：避免霰彈/連環命中時短時間內重複建大量 audio node 造成 GC 卡頓
 const _SFX_LAST = {};
 const _SFX_COOLDOWN_MS = 30;
@@ -10469,8 +10480,15 @@ class Game {
                 { key:'e', icon:'🔥', label:'E 技能', desc:'技能E', cost:65 },
             ];
             const skillUnlockCosts = { q: 18, w: 24, e: 38 };
+            const _nadeCap = getGrenadeCap(p._charDef);
+            const _nadeAtCap = p.grenades >= _nadeCap;
             const shopItems = [
-                { label: '手榴彈 +1', icon:'💣', type:'nade', cost: 6, desc:'增加一顆戰術手榴彈' },
+                {
+                    label: _nadeAtCap ? `手榴彈 ${p.grenades}/${_nadeCap}（已滿）` : `手榴彈 +1（${p.grenades}/${_nadeCap}）`,
+                    icon:'💣', type:'nade', cost: 6,
+                    desc: _nadeAtCap ? '已達持有上限' : `增加一顆戰術手榴彈（上限 ${_nadeCap}）`,
+                    locked: _nadeAtCap,
+                },
                 ...charSkillDefs.map(sk => ({
                     label: `解鎖 ${sk.key.toUpperCase()}：${sk.label.slice(2)}`,
                     icon: sk.icon, sk,
@@ -10574,7 +10592,8 @@ class Game {
                 const iy = panY + headerH + idx * (itemH + itemGap);
                 const ix = panX + 12;
                 const iw = panW - 24;
-                const alreadyOwned = item.type === 'skill' && p.skillUnlocked[item.skill];
+                const alreadyOwned = (item.type === 'skill' && p.skillUnlocked[item.skill])
+                                  || (item.type === 'nade' && item.locked);
                 const canAfford = !alreadyOwned && this.merit >= item.cost;
                 const isHover = this.shopHover === idx;
 
@@ -12609,124 +12628,127 @@ function _drawCharHeadDetail(sx, hY, r, cid, c, f, vp) {
         ctx.beginPath(); ctx.arc(sx - hR*0.55, hY + hR*0.75, r*0.1, 0, Math.PI*2); ctx.fill();
 
     } else if (cid === 'india') {
-        // ── INDIA / IRONSIDE 戰場醫療兵：醫療頭盔 + 紅十字徽章 + 頭燈 + 醫療口罩 ──
-        ctx.fillStyle = hc; ctx.strokeStyle = '#2a1a10'; ctx.lineWidth = Math.max(1, r*0.1);
-        ctx.beginPath(); ctx.arc(sx, hY, r, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+        // ── INDIA / IRONSIDE 戰場醫療兵：醫療頭盔 + 大紅十字 + 頭燈 + 醫療口罩 ──
+        ctx.fillStyle = hc; ctx.strokeStyle = '#2a1a10'; ctx.lineWidth = Math.max(1, r*0.12);
+        ctx.beginPath(); ctx.arc(sx, hY, r * 1.05, 0, Math.PI*2); ctx.fill(); ctx.stroke();
         // 護耳
         ctx.fillStyle = hc;
-        ctx.fillRect(sx - r - r*0.18, hY - r*0.3, r*0.35, r*0.65);
-        ctx.fillRect(sx + r - r*0.15, hY - r*0.3, r*0.35, r*0.65);
-        // 額帶
-        ctx.fillStyle = '#ddd';
-        ctx.fillRect(sx - r*0.85, hY - r*0.5, r*1.7, r*0.18);
-        // 頭頂紅十字徽章（白圓底）
-        ctx.fillStyle = '#fff';
-        ctx.beginPath(); ctx.arc(sx, hY - r*0.65, r*0.32, 0, Math.PI*2); ctx.fill();
-        ctx.strokeStyle = '#aa0000'; ctx.lineWidth = Math.max(0.6, r*0.06);
-        ctx.stroke();
-        // 紅十字
-        ctx.fillStyle = '#cc1122';
-        ctx.fillRect(sx - r*0.05, hY - r*0.85, r*0.10, r*0.40);
-        ctx.fillRect(sx - r*0.20, hY - r*0.70, r*0.40, r*0.10);
+        ctx.fillRect(sx - r - r*0.22, hY - r*0.3, r*0.4, r*0.7);
+        ctx.fillRect(sx + r - r*0.18, hY - r*0.3, r*0.4, r*0.7);
+        // 額帶（白色衛生帶）
+        ctx.fillStyle = '#f0f0f0';
+        ctx.fillRect(sx - r*0.95, hY - r*0.55, r*1.9, r*0.22);
+        ctx.strokeStyle = '#aaa'; ctx.lineWidth = Math.max(0.4, r*0.04);
+        ctx.strokeRect(sx - r*0.95, hY - r*0.55, r*1.9, r*0.22);
+        // 額帶上的大紅十字（顯眼辨識）
+        ctx.fillStyle = '#dd1122';
+        ctx.fillRect(sx - r*0.10, hY - r*0.58, r*0.20, r*0.28);
+        ctx.fillRect(sx - r*0.28, hY - r*0.50, r*0.56, r*0.10);
+        // 紅十字白邊高光
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(0.4, r*0.04);
+        ctx.strokeRect(sx - r*0.10, hY - r*0.58, r*0.20, r*0.28);
+        ctx.strokeRect(sx - r*0.28, hY - r*0.50, r*0.56, r*0.10);
         // 側頭燈（暖橘發光）
-        ctx.fillStyle = '#332220';
-        ctx.fillRect(sx + f*r*0.78, hY - r*0.18, r*0.28, r*0.18);
+        ctx.fillStyle = '#221608';
+        ctx.fillRect(sx + f*r*0.82, hY - r*0.20, r*0.30, r*0.20);
         ctx.fillStyle = ac;
-        ctx.shadowColor = ac; ctx.shadowBlur = 7;
-        ctx.beginPath(); ctx.arc(sx + f*r*0.92, hY - r*0.09, r*0.07, 0, Math.PI*2); ctx.fill();
+        ctx.shadowColor = ac; ctx.shadowBlur = 8;
+        ctx.beginPath(); ctx.arc(sx + f*r*0.96, hY - r*0.09, r*0.09, 0, Math.PI*2); ctx.fill();
         ctx.shadowBlur = 0;
         // 護目鏡（暖橘）
         ctx.globalAlpha = vp; ctx.fillStyle = vc;
-        ctx.beginPath(); ctx.ellipse(sx + f*r*0.2, hY + r*0.1, r*0.5, r*0.24, f*0.1, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(sx + f*r*0.2, hY + r*0.12, r*0.5, r*0.24, f*0.1, 0, Math.PI*2); ctx.fill();
         ctx.globalAlpha = 1;
-        ctx.fillStyle = 'rgba(255,255,255,0.4)';
-        ctx.beginPath(); ctx.arc(sx + f*r*0.05, hY + r*0.02, r*0.1, 0, Math.PI*2); ctx.fill();
-        // 醫療口罩（白底，橫紋）
-        ctx.fillStyle = '#e8e8de';
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.beginPath(); ctx.arc(sx + f*r*0.05, hY + r*0.04, r*0.12, 0, Math.PI*2); ctx.fill();
+        // 醫療口罩（白底）
+        ctx.fillStyle = '#ececdc';
         ctx.beginPath();
-        ctx.moveTo(sx - r*0.55, hY + r*0.35);
-        ctx.lineTo(sx + r*0.55, hY + r*0.35);
-        ctx.lineTo(sx + r*0.4, hY + r*0.85);
-        ctx.lineTo(sx - r*0.4, hY + r*0.85);
+        ctx.moveTo(sx - r*0.6, hY + r*0.36);
+        ctx.lineTo(sx + r*0.6, hY + r*0.36);
+        ctx.lineTo(sx + r*0.45, hY + r*0.92);
+        ctx.lineTo(sx - r*0.45, hY + r*0.92);
         ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = '#a0a098'; ctx.lineWidth = Math.max(0.5, r*0.05);
+        ctx.strokeStyle = '#999'; ctx.lineWidth = Math.max(0.5, r*0.05);
         ctx.stroke();
-        // 口罩橫摺紋
-        ctx.strokeStyle = '#bbbbb0'; ctx.lineWidth = Math.max(0.4, r*0.04);
-        for (let mi = 1; mi <= 2; mi++) {
-            const my = hY + r*0.35 + mi * r*0.16;
-            ctx.beginPath(); ctx.moveTo(sx - r*0.5 + mi*r*0.04, my); ctx.lineTo(sx + r*0.5 - mi*r*0.04, my); ctx.stroke();
-        }
+        // 口罩中央小紅十字
+        ctx.fillStyle = '#cc2233';
+        ctx.fillRect(sx - r*0.05, hY + r*0.55, r*0.10, r*0.16);
+        ctx.fillRect(sx - r*0.12, hY + r*0.59, r*0.24, r*0.06);
         // 口罩繩
         ctx.strokeStyle = '#aaa'; ctx.lineWidth = Math.max(0.4, r*0.04);
-        ctx.beginPath(); ctx.moveTo(sx - r*0.55, hY + r*0.35); ctx.lineTo(sx - r*0.95, hY + r*0.05); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(sx + r*0.55, hY + r*0.35); ctx.lineTo(sx + r*0.95, hY + r*0.05); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(sx - r*0.6, hY + r*0.36); ctx.lineTo(sx - r*1.0, hY + r*0.05); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(sx + r*0.6, hY + r*0.36); ctx.lineTo(sx + r*1.0, hY + r*0.05); ctx.stroke();
 
     } else if (cid === 'juliet') {
-        // ── JULIET 工程兵：工程帽 + 帽簷 + J 標識 + 焊接護目鏡 + 防塵罩 ──
-        const jR = r * 1.05;
+        // ── JULIET 工程兵：工程帽 + 大帽簷 + 大 J 字 + 焊接護目鏡 + 防塵罩 ──
+        const jR = r * 1.10;
         // 帽體（圓頂）
-        ctx.fillStyle = hc; ctx.strokeStyle = '#1e1808'; ctx.lineWidth = Math.max(1, r*0.1);
+        ctx.fillStyle = hc; ctx.strokeStyle = '#1e1808'; ctx.lineWidth = Math.max(1, r*0.12);
         ctx.beginPath();
         ctx.moveTo(sx - jR, hY + r*0.1);
-        ctx.quadraticCurveTo(sx, hY - r*1.15, sx + jR, hY + r*0.1);
+        ctx.quadraticCurveTo(sx, hY - r*1.20, sx + jR, hY + r*0.1);
         ctx.lineTo(sx + jR, hY + r*0.5);
         ctx.lineTo(sx - jR, hY + r*0.5);
         ctx.closePath(); ctx.fill(); ctx.stroke();
         // 帽頂三條紋（工業風）
-        ctx.strokeStyle = '#1e1808'; ctx.lineWidth = Math.max(0.7, r*0.07);
-        [-r*0.4, 0, r*0.4].forEach(dx => {
+        ctx.strokeStyle = ac; ctx.lineWidth = Math.max(0.8, r*0.09);
+        [-r*0.45, 0, r*0.45].forEach(dx => {
             ctx.beginPath();
-            ctx.moveTo(sx + dx, hY - r*0.85);
-            ctx.lineTo(sx + dx, hY + r*0.05);
+            ctx.moveTo(sx + dx, hY - r*0.95);
+            ctx.lineTo(sx + dx, hY - r*0.10);
             ctx.stroke();
         });
-        // 帽簷（向 facing 方向延伸）
+        // 大帽簷（橫跨整個前方）
         ctx.fillStyle = ac;
         ctx.beginPath();
-        ctx.moveTo(sx + f*jR*0.4, hY + r*0.1);
-        ctx.lineTo(sx + f*jR*1.55, hY - r*0.02);
-        ctx.lineTo(sx + f*jR*1.55, hY + r*0.18);
-        ctx.lineTo(sx + f*jR*0.4, hY + r*0.4);
+        ctx.moveTo(sx - jR*0.95, hY + r*0.1);
+        ctx.lineTo(sx + jR*0.95, hY + r*0.1);
+        ctx.lineTo(sx + jR*0.85, hY + r*0.30);
+        ctx.lineTo(sx - jR*0.85, hY + r*0.30);
         ctx.closePath(); ctx.fill();
         ctx.strokeStyle = '#1e1808'; ctx.lineWidth = Math.max(0.6, r*0.06);
         ctx.stroke();
-        // 帽前 J 標識（黑底黃字）
-        ctx.fillStyle = '#1a1100';
-        ctx.fillRect(sx - r*0.20, hY - r*0.40, r*0.40, r*0.26);
+        // 帽前大「J」標識（黑底黃字，比 ALPHA 天線更顯眼）
+        ctx.fillStyle = '#000';
+        ctx.fillRect(sx - r*0.30, hY - r*0.55, r*0.60, r*0.40);
+        ctx.strokeStyle = ac; ctx.lineWidth = Math.max(0.5, r*0.05);
+        ctx.strokeRect(sx - r*0.30, hY - r*0.55, r*0.60, r*0.40);
         ctx.fillStyle = ac;
-        ctx.font = `bold ${Math.max(8, r*0.42)}px Courier New`;
+        ctx.shadowColor = ac; ctx.shadowBlur = 6;
+        ctx.font = `bold ${Math.max(10, r*0.55)}px Courier New`;
         ctx.textAlign = 'center';
-        ctx.fillText('J', sx, hY - r*0.20);
+        ctx.fillText('J', sx, hY - r*0.22);
+        ctx.shadowBlur = 0;
         ctx.textAlign = 'left';
         // 焊接護目鏡（方形）
         ctx.fillStyle = '#0a0a06'; ctx.strokeStyle = '#665522';
-        ctx.lineWidth = Math.max(0.6, r*0.07);
-        ctx.fillRect(sx - r*0.72, hY + r*0.04, r*1.44, r*0.32);
-        ctx.strokeRect(sx - r*0.72, hY + r*0.04, r*1.44, r*0.32);
+        ctx.lineWidth = Math.max(0.7, r*0.08);
+        ctx.fillRect(sx - r*0.78, hY + r*0.32, r*1.56, r*0.34);
+        ctx.strokeRect(sx - r*0.78, hY + r*0.32, r*1.56, r*0.34);
         // 護目鏡反光（黃綠玻璃）
         ctx.globalAlpha = vp; ctx.fillStyle = vc;
-        ctx.fillRect(sx - r*0.66, hY + r*0.08, r*1.32, r*0.24);
+        ctx.fillRect(sx - r*0.72, hY + r*0.36, r*1.44, r*0.26);
         ctx.globalAlpha = 1;
         // 鏡片中央分割線
-        ctx.strokeStyle = '#332'; ctx.lineWidth = Math.max(0.6, r*0.06);
-        ctx.beginPath(); ctx.moveTo(sx, hY + r*0.04); ctx.lineTo(sx, hY + r*0.36); ctx.stroke();
+        ctx.strokeStyle = '#332'; ctx.lineWidth = Math.max(0.7, r*0.07);
+        ctx.beginPath(); ctx.moveTo(sx, hY + r*0.32); ctx.lineTo(sx, hY + r*0.66); ctx.stroke();
         // 高光
-        ctx.fillStyle = 'rgba(255,255,255,0.45)';
-        ctx.fillRect(sx - r*0.55, hY + r*0.10, r*0.3, r*0.05);
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.fillRect(sx - r*0.6, hY + r*0.40, r*0.36, r*0.06);
         // 下巴防塵罩
         ctx.fillStyle = '#3a2c1a';
         ctx.beginPath();
-        ctx.moveTo(sx - r*0.55, hY + r*0.4);
-        ctx.lineTo(sx + r*0.55, hY + r*0.4);
-        ctx.lineTo(sx + r*0.4, hY + r*0.9);
-        ctx.lineTo(sx - r*0.4, hY + r*0.9);
+        ctx.moveTo(sx - r*0.55, hY + r*0.7);
+        ctx.lineTo(sx + r*0.55, hY + r*0.7);
+        ctx.lineTo(sx + r*0.4, hY + r*1.0);
+        ctx.lineTo(sx - r*0.4, hY + r*1.0);
         ctx.closePath(); ctx.fill();
         ctx.strokeStyle = '#221610'; ctx.lineWidth = Math.max(0.5, r*0.05);
         ctx.stroke();
         // 防塵罩濾網中心圓
         ctx.fillStyle = '#1a1008';
-        ctx.beginPath(); ctx.arc(sx, hY + r*0.65, r*0.13, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx, hY + r*0.85, r*0.12, 0, Math.PI*2); ctx.fill();
         ctx.strokeStyle = '#665522'; ctx.lineWidth = Math.max(0.4, r*0.04);
         ctx.stroke();
 
@@ -14507,6 +14529,11 @@ canvas.addEventListener('click', e => {
                 floatingTexts.push({ x: p.x, y: p.y - 60, text: '技能已解鎖！', life: 1.2, color: '#44ff88' });
                 return;
             }
+            // 手榴彈已達上限不可再買
+            if (item.type === 'nade' && item.locked) {
+                floatingTexts.push({ x: p.x, y: p.y - 60, text: `🚫 手榴彈已達上限 ${getGrenadeCap(p._charDef)}`, life: 1.2, color: '#ff6644' });
+                return;
+            }
             if (game.merit >= item.cost) {
                 game.merit -= item.cost;
                 if (item.type === 'ammo') {
@@ -14522,8 +14549,15 @@ canvas.addEventListener('click', e => {
                     }
                     floatingTexts.push({ x: p.x, y: p.y - 60, text: '彈藥補滿！', life: 1.5, color: '#ffdd44' });
                 } else if (item.type === 'nade') {
-                    p.grenades++;
-                    floatingTexts.push({ x: p.x, y: p.y - 60, text: `💣 手榴彈 x${p.grenades}`, life: 1.5, color: '#88ff44' });
+                    const _cap = getGrenadeCap(p._charDef);
+                    if (p.grenades >= _cap) {
+                        // 已達上限：退費
+                        game.merit += item.cost;
+                        floatingTexts.push({ x: p.x, y: p.y - 60, text: `🚫 已達上限 ${_cap}`, life: 1.5, color: '#ff6644' });
+                    } else {
+                        p.grenades++;
+                        floatingTexts.push({ x: p.x, y: p.y - 60, text: `💣 手榴彈 x${p.grenades} / ${_cap}`, life: 1.5, color: '#88ff44' });
+                    }
                 } else if (item.type === 'skill') {
                     p.skillUnlocked[item.skill] = true;
                     floatingTexts.push({ x: p.x, y: p.y - 70, text: `技能解鎖！按 ${item.skill.toUpperCase()} 使用`, life: 2.5, color: '#aaffaa', big: true });

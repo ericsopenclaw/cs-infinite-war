@@ -2121,6 +2121,8 @@ function updateGrenades(characters) {
             for (const ch of characters) {
                 if (ch.dead) continue;
                 if (ch === g.owner) continue;
+                // 友軍保護：同隊不互傷（player + allies = 'ct'；敵人 = 't'）
+                if (g.owner && ch.team === g.owner.team) continue;
                 const dx = ch.x - g.x;
                 const dy = ch.y - g.y;
                 const distRatio = Math.sqrt((dx / BLAST_X) ** 2 + (dy / BLAST_Y) ** 2);
@@ -6597,6 +6599,9 @@ function drawHelicopterBullets(cam) {
 // SUPPLY DROPS
 // ============================================================
 function updateSupplyDrops(dt, player) {
+    // 撿取候選：玩家 + 軍團隊友（軍團模式才會有 allyBots）
+    const _allies = (typeof game !== 'undefined' && game && game.allyBots) ? game.allyBots.filter(a => !a.dead) : [];
+    const collectors = [player, ..._allies];
     for (let i = supplyDrops.length - 1; i >= 0; i--) {
         const s = supplyDrops[i];
         if (!s.landed) {
@@ -6604,15 +6609,21 @@ function updateSupplyDrops(dt, player) {
             s.vy = Math.min(s.vy + 0.15, 3);
             if (s.y >= GROUND_Y - 20) { s.y = GROUND_Y - 20; s.landed = true; }
         }
-        // Collect — 走到補包旁邊自動撿取
-        const dx = player.x - s.x, dy = player.y - s.y;
-        if (Math.sqrt(dx*dx + dy*dy) < 40 && !player.dead) {
+        // Collect — 任意候選走到補包旁邊撿取（隊友只有未滿血才撿，避免浪費）
+        let _consumed = false;
+        for (const c of collectors) {
+            if (c.dead) continue;
+            const dx = c.x - s.x, dy = c.y - s.y;
+            if (Math.sqrt(dx*dx + dy*dy) >= 40) continue;
+            const cMax = c.hpMax || c._maxHp || 320;
+            const isPlayer = (c === player);
+            if (!isPlayer && c.hp >= cMax * 0.95) continue;
             if (s.small) {
                 // 小型補血包（敵人掉落）：回復部分血量
                 const heal = s.healAmount || 70;
-                const before = player.hp;
-                player.hp = Math.min(player.hpMax || 320, player.hp + heal);
-                const got = Math.ceil(player.hp - before);
+                const before = c.hp;
+                c.hp = Math.min(cMax, c.hp + heal);
+                const got = Math.ceil(c.hp - before);
                 floatingTexts.push({
                     x: s.x, y: s.y - 30,
                     text: got > 0 ? `+ ${got} HP` : '（血量已滿）',
@@ -6620,10 +6631,10 @@ function updateSupplyDrops(dt, player) {
                 });
                 spawnParticles(s.x, s.y, 10, { color:'#88ff44', speed:3, decay:0.04, size:3, gravity:0.05, upBias:1.5 });
             } else {
-                // 大型補給包（直升機投下）：回滿血 + 護甲
-                const healed = Math.ceil((player.hpMax || 320) - player.hp);
-                player.hp = player.hpMax || 320;
-                player.armor = Math.min(player.armor + 50, 100);
+                // 大型補給包（直升機投下）：回滿血 + 護甲（玩家獨享 armor 回復）
+                const healed = Math.ceil(cMax - c.hp);
+                c.hp = cMax;
+                if (isPlayer) c.armor = Math.min(c.armor + 50, 100);
                 floatingTexts.push({
                     x: s.x, y: s.y - 30,
                     text: healed > 0 ? `+ ${healed} HP  FULL!` : '+ ARMOR',
@@ -6631,8 +6642,10 @@ function updateSupplyDrops(dt, player) {
                 });
                 spawnParticles(s.x, s.y, 18, { color:'#44ff88', speed:5, decay:0.03, size:4, gravity:0.05, upBias:2 });
             }
-            supplyDrops.splice(i, 1);
+            _consumed = true;
+            break;
         }
+        if (_consumed) supplyDrops.splice(i, 1);
     }
 }
 
@@ -9045,6 +9058,65 @@ class Game {
                         ally._allyAbilityCD = 2000;
                     }
                 }
+
+                // ── 隊友盾牌 AI：低血 + 剛被擊中時，自動架盾 ~1s（每 4s 一次） ──
+                ally._shieldCD = Math.max(0, (ally._shieldCD || 0) - dt);
+                if ((ally._shieldHoldT || 0) > 0) {
+                    ally._shieldHoldT -= dt;
+                    ally.shielding = true;
+                    ally.shieldUp = true;
+                    ally.shieldDeployT = 400; // 展開到完全（讓 drawCharacter 看得到盾牌）
+                    if (ally._shieldHoldT <= 0) {
+                        ally.shielding = false;
+                        ally.shieldUp = false;
+                        ally.shieldDeployT = 0;
+                        ally._shieldCD = 4000;
+                    }
+                } else if (ally._shieldCD <= 0
+                           && hpPct < 0.45
+                           && (Date.now() - (ally.lastHitTime || 0)) < 700) {
+                    ally._shieldHoldT = 1200;
+                    spawnParticles(ally.x, ally.y - 30, 6, { color:'#88aaff', speed:3, decay:0.06, size:2.5 });
+                    floatingTexts.push({ x: ally.x, y: ally.y - 75, text: '🛡 架盾', life: 0.7, color: '#88aaff' });
+                }
+
+                // ── 隊友手榴彈 AI：前方 320px 內 ≥2 敵人時投擲（cooldown 7~9s） ──
+                ally._grenadeCD = Math.max(0, (ally._grenadeCD || 0) - dt);
+                if (ally._grenadeCD <= 0 && (ally.grenades || 0) > 0 && !ally.shielding) {
+                    const facing = ally.facing || 1;
+                    const fwdEnemies = enemies.filter(e =>
+                        Math.abs(e.x - ally.x) < 320 &&
+                        Math.abs(e.y - ally.y) < 220 &&
+                        Math.sign(e.x - ally.x) === facing
+                    );
+                    if (fwdEnemies.length >= 2) {
+                        const cx = fwdEnemies.reduce((a, e) => a + e.x, 0) / fwdEnemies.length;
+                        const cy = fwdEnemies.reduce((a, e) => a + e.y, 0) / fwdEnemies.length;
+                        const apexY = cy - 130;
+                        const vel = calcGrenadeVelocity(ally.x, ally.y - 35, cx, apexY);
+                        throwGrenade(ally, ally.x, ally.y - 35, vel.vx, vel.vy);
+                        ally.grenades--;
+                        ally._grenadeCD = 7000 + Math.random() * 2000;
+                        floatingTexts.push({ x: ally.x, y: ally.y - 70, text: '💣', life: 0.7, color: '#ffaa44' });
+                    } else {
+                        ally._grenadeCD = 1500; // 短暫重試
+                    }
+                }
+
+                // ── 隊友找補包：低血時覆蓋陣型移動，朝最近補包前進 ──
+                if (hpPct < 0.65 && supplyDrops.length > 0 && ally.onGround) {
+                    let _nearHeal = null, _bestDx = 360;
+                    for (const sup of supplyDrops) {
+                        const adx = Math.abs(sup.x - ally.x);
+                        const ady = Math.abs(sup.y - ally.y);
+                        if (adx < _bestDx && ady < 160) { _bestDx = adx; _nearHeal = sup; }
+                    }
+                    if (_nearHeal) {
+                        const sd = Math.sign(_nearHeal.x - ally.x) || 1;
+                        ally.vx = sd * baseSpeed * 1.05;
+                        ally.facing = sd;
+                    }
+                }
             });
         } else {
             this.bots.forEach(bot => bot.update(dt, this.allCharacters, [this.player]));
@@ -10548,59 +10620,57 @@ class Game {
                     ctx.fillStyle = s.mk > 0 ? '#aaff66' : '#555';
                     ctx.fillText(`🗡 ${s.mk}`, _colX.hs + 35, ry + 58);
 
-                    // ── 輸出 / 承傷（數字獨占左側欄，條放右側）──
+                    // ── 輸出 / 承傷（垂直堆疊：label+% 一行 → 數字 → 全寬條，避免文字與條重疊）──
                     const dmgW = 140;
-                    const numW = 64; // 數字保留區寬度（避免與條重疊）
-                    const barX = _colX.dmg + numW;
-                    const barW = dmgW - numW;
                     ctx.textAlign = 'left';
                     const maxDmg = Math.max(100, ..._scored.map(sc => sc.dmgD));
                     const maxTkn = Math.max(100, ..._scored.map(sc => sc.dmgT));
-                    // 輸出數字
-                    ctx.font = 'bold 14px Courier New';
-                    ctx.fillStyle = '#ff8844';
-                    ctx.fillText(`${s.dmgD >= 1000 ? (s.dmgD/1000).toFixed(1)+'K' : s.dmgD}`, _colX.dmg, ry + 24);
-                    // 輸出標籤 + 占比百分比（在數字上方小字）
                     const _pctD = Math.round((s.dmgD / _totalDmgD) * 100);
-                    ctx.font = '8px Courier New'; ctx.fillStyle = '#aa6644';
-                    ctx.letterSpacing = '2px';
-                    ctx.fillText('輸出', _colX.dmg, ry + 11);
-                    ctx.letterSpacing = '0px';
+                    const _pctT = Math.round((s.dmgT / _totalDmgT) * 100);
+
+                    // 輸出 ─ label + pct
+                    ctx.font = 'bold 11px Courier New'; ctx.fillStyle = '#cc7744';
+                    ctx.fillText('輸出', _colX.dmg, ry + 12);
                     if (s.dmgD > 0) {
-                        ctx.font = 'bold 9px Courier New'; ctx.fillStyle = '#ffaa66';
-                        ctx.fillText(`${_pctD}%`, _colX.dmg + 36, ry + 11);
+                        ctx.textAlign = 'right'; ctx.fillStyle = '#ffaa66';
+                        ctx.fillText(`${_pctD}%`, _colX.dmg + dmgW, ry + 12);
+                        ctx.textAlign = 'left';
                     }
-                    // 輸出條
+                    // 輸出 ─ 數字
+                    ctx.font = 'bold 16px Courier New';
+                    ctx.fillStyle = s.dmgD >= 1000 ? '#ffbb66' : '#ff8844';
+                    ctx.fillText(`${s.dmgD >= 1000 ? (s.dmgD/1000).toFixed(1)+'K' : s.dmgD}`, _colX.dmg, ry + 28);
+                    // 輸出 ─ 全寬條
                     ctx.fillStyle = 'rgba(255,136,68,0.15)';
-                    ctx.fillRect(barX, ry + 16, barW, 7);
-                    const dmgGr = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+                    ctx.fillRect(_colX.dmg, ry + 32, dmgW, 4);
+                    const dmgGr = ctx.createLinearGradient(_colX.dmg, 0, _colX.dmg + dmgW, 0);
                     dmgGr.addColorStop(0, '#ff4422'); dmgGr.addColorStop(1, '#ffaa44');
                     ctx.fillStyle = dmgGr;
-                    ctx.fillRect(barX, ry + 16, barW * (s.dmgD / maxDmg), 7);
-                    // 承傷數字
-                    ctx.font = 'bold 14px Courier New';
-                    ctx.fillStyle = s.dmgT > 500 ? '#ff6666' : '#88aabb';
-                    ctx.fillText(`${s.dmgT >= 1000 ? (s.dmgT/1000).toFixed(1)+'K' : s.dmgT}`, _colX.dmg, ry + 52);
-                    // 承傷標籤 + 占比百分比
-                    const _pctT = Math.round((s.dmgT / _totalDmgT) * 100);
-                    ctx.font = '8px Courier New'; ctx.fillStyle = '#557788';
-                    ctx.letterSpacing = '2px';
-                    ctx.fillText('承傷', _colX.dmg, ry + 39);
-                    ctx.letterSpacing = '0px';
+                    ctx.fillRect(_colX.dmg, ry + 32, dmgW * Math.min(1, s.dmgD / maxDmg), 4);
+
+                    // 承傷 ─ label + pct
+                    ctx.font = 'bold 11px Courier New'; ctx.fillStyle = '#557788';
+                    ctx.fillText('承傷', _colX.dmg, ry + 50);
                     if (s.dmgT > 0) {
-                        ctx.font = 'bold 9px Courier New'; ctx.fillStyle = '#88bbcc';
-                        ctx.fillText(`${_pctT}%`, _colX.dmg + 36, ry + 39);
+                        ctx.textAlign = 'right'; ctx.fillStyle = '#88bbcc';
+                        ctx.fillText(`${_pctT}%`, _colX.dmg + dmgW, ry + 50);
+                        ctx.textAlign = 'left';
                     }
-                    // 承傷條
+                    // 承傷 ─ 數字
+                    ctx.font = 'bold 16px Courier New';
+                    ctx.fillStyle = s.dmgT > 500 ? '#ff7777' : '#88aabb';
+                    ctx.fillText(`${s.dmgT >= 1000 ? (s.dmgT/1000).toFixed(1)+'K' : s.dmgT}`, _colX.dmg, ry + 66);
+                    // 承傷 ─ 全寬條
                     ctx.fillStyle = 'rgba(100,150,180,0.15)';
-                    ctx.fillRect(barX, ry + 44, barW, 7);
-                    const tknGr = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+                    ctx.fillRect(_colX.dmg, ry + 70, dmgW, 4);
+                    const tknGr = ctx.createLinearGradient(_colX.dmg, 0, _colX.dmg + dmgW, 0);
                     tknGr.addColorStop(0, '#4488aa'); tknGr.addColorStop(1, '#88ccee');
                     ctx.fillStyle = tknGr;
-                    ctx.fillRect(barX, ry + 44, barW * (s.dmgT / maxTkn), 7);
-                    // 技能使用數
+                    ctx.fillRect(_colX.dmg, ry + 70, dmgW * Math.min(1, s.dmgT / maxTkn), 4);
+
+                    // 技能使用數（移到承傷條下方留 11px 空間）
                     ctx.font = '10px Courier New'; ctx.fillStyle = '#cc99ff';
-                    ctx.fillText(`⚡ 技能 ×${s.skills}`, _colX.dmg, ry + 68);
+                    ctx.fillText(`⚡ 技能 ×${s.skills}`, _colX.dmg, ry + 88);
 
                     // 勳章圖示（2x3 小格）
                     const memMedals = [];

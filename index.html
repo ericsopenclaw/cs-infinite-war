@@ -301,6 +301,147 @@ const SFX = {
     },
 };
 
+// ============================================================
+// BGM 系統：程序化合成（軍事 / 緊張 / 戰鬥 三軌）
+// ============================================================
+const BGM_NOTE = {
+    A1:55, B1:61.74, C2:65.41, D2:73.42, E2:82.41, F2:87.31, G2:98,
+    A2:110, B2:123.47, C3:130.81, D3:146.83, E3:164.81, F3:174.61, G3:196,
+    A3:220, B3:246.94, C4:261.63, D4:293.66, E4:329.63, F4:349.23, G4:392,
+    A4:440, B4:493.88, C5:523.25, D5:587.33, E5:659.25, F5:698.46, G5:783.99, A5:880,
+};
+const _N = BGM_NOTE;
+
+// 各 16th-step 元素：m=主旋律 b=低音 d='kick'/'snare'/'hat'/0
+const BGM_TRACKS = {
+    // 主選單：A 自然小調 78bpm 緩慢行進感（軍事鼓點 + 低音 + 主題）
+    menu: { bpm:78, steps:[
+        {m:_N.E4,b:_N.A2,d:'kick'},{m:0,b:0,d:'hat'}, {m:_N.G4,b:0,d:0},     {m:0,b:0,d:'hat'},
+        {m:_N.A4,b:_N.A2,d:'snare'},{m:0,b:0,d:'hat'},{m:_N.G4,b:0,d:0},     {m:_N.E4,b:0,d:'hat'},
+        {m:_N.D4,b:_N.F2,d:'kick'},{m:0,b:0,d:'hat'}, {m:_N.E4,b:0,d:0},     {m:0,b:0,d:'hat'},
+        {m:_N.C4,b:_N.F2,d:'snare'},{m:0,b:0,d:'hat'},{m:_N.D4,b:0,d:0},     {m:_N.A3,b:0,d:'hat'},
+        {m:_N.E4,b:_N.G2,d:'kick'},{m:0,b:0,d:'hat'}, {m:_N.G4,b:0,d:0},     {m:0,b:0,d:'hat'},
+        {m:_N.B4,b:_N.G2,d:'snare'},{m:0,b:0,d:'hat'},{m:_N.A4,b:0,d:0},     {m:_N.G4,b:0,d:'hat'},
+        {m:_N.E4,b:_N.E2,d:'kick'},{m:0,b:0,d:'hat'}, {m:_N.D4,b:0,d:0},     {m:0,b:0,d:'hat'},
+        {m:_N.C4,b:_N.E2,d:'snare'},{m:0,b:0,d:'hat'},{m:_N.A3,b:0,d:0},     {m:0,b:0,d:'hat'},
+    ]},
+    // 戰鬥中：132bpm 激昂 鼓點密集 + 推進主題
+    gameplay: { bpm:132, steps:[
+        {m:_N.A4,b:_N.A1,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.A4,b:0,d:'snare'},{m:0,b:_N.A1,d:'hat'},
+        {m:_N.C5,b:_N.A1,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.B4,b:0,d:'snare'},{m:_N.A4,b:_N.A1,d:'hat'},
+        {m:_N.E5,b:_N.E2,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.E5,b:0,d:'snare'},{m:0,b:_N.E2,d:'hat'},
+        {m:_N.D5,b:_N.E2,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.C5,b:0,d:'snare'},{m:_N.B4,b:_N.E2,d:'hat'},
+        {m:_N.A4,b:_N.F2,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.G4,b:0,d:'snare'},{m:0,b:_N.F2,d:'hat'},
+        {m:_N.A4,b:_N.F2,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.C5,b:0,d:'snare'},{m:_N.A4,b:_N.F2,d:'hat'},
+        {m:_N.E5,b:_N.G2,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.D5,b:0,d:'snare'},{m:0,b:_N.G2,d:'hat'},
+        {m:_N.C5,b:_N.G2,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.A4,b:0,d:'snare'},{m:_N.A4,b:_N.G2,d:'hat'},
+    ]},
+    // 結算：70bpm 沉重哀悼軍號感
+    debrief: { bpm:70, steps:[
+        {m:_N.A3,b:_N.A2,d:'kick'},{m:0,b:0,d:0},     {m:0,b:0,d:0},     {m:_N.E4,b:0,d:0},
+        {m:_N.A4,b:_N.A2,d:0},     {m:0,b:0,d:'snare'},{m:0,b:0,d:0},     {m:0,b:0,d:0},
+        {m:_N.G4,b:_N.F2,d:'kick'},{m:0,b:0,d:0},     {m:0,b:0,d:0},     {m:_N.E4,b:0,d:0},
+        {m:_N.D4,b:_N.F2,d:0},     {m:0,b:0,d:'snare'},{m:0,b:0,d:0},     {m:_N.C4,b:0,d:0},
+    ]},
+};
+
+let bgmCurrentTrack = null;
+let bgmStepIdx = 0;
+let bgmTimer = null;
+let bgmGain = null;
+let bgmMuted = false;
+
+function _bgmInitGain() {
+    if (bgmGain) return;
+    bgmGain = audioCtx.createGain();
+    bgmGain.gain.value = bgmMuted ? 0 : 0.16;
+    bgmGain.connect(audioCtx.destination);
+}
+
+function _bgmTone(freq, dur, type, vol) {
+    if (!audioEnabled || !freq) return;
+    _bgmInitGain();
+    const o = audioCtx.createOscillator();
+    o.type = type || 'triangle';
+    o.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0, audioCtx.currentTime);
+    g.gain.linearRampToValueAtTime(vol || 0.4, audioCtx.currentTime + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(bgmGain);
+    o.start(); o.stop(audioCtx.currentTime + dur + 0.05);
+}
+
+function _bgmKick() {
+    if (!audioEnabled) return; _bgmInitGain();
+    const o = audioCtx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(120, audioCtx.currentTime);
+    o.frequency.exponentialRampToValueAtTime(45, audioCtx.currentTime + 0.12);
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.55, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.18);
+    o.connect(g); g.connect(bgmGain); o.start(); o.stop(audioCtx.currentTime + 0.2);
+}
+function _bgmSnare() {
+    if (!audioEnabled) return; _bgmInitGain();
+    const bufLen = audioCtx.sampleRate * 0.12;
+    const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) data[i] = (Math.random()*2-1) * (1 - i/bufLen);
+    const src = audioCtx.createBufferSource(); src.buffer = buf;
+    const filter = audioCtx.createBiquadFilter(); filter.type='bandpass'; filter.frequency.value=1500;
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.34, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
+    src.connect(filter); filter.connect(g); g.connect(bgmGain); src.start();
+}
+function _bgmHat() {
+    if (!audioEnabled) return; _bgmInitGain();
+    const bufLen = audioCtx.sampleRate * 0.04;
+    const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) data[i] = (Math.random()*2-1);
+    const src = audioCtx.createBufferSource(); src.buffer = buf;
+    const filter = audioCtx.createBiquadFilter(); filter.type='highpass'; filter.frequency.value=6000;
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.12, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.04);
+    src.connect(filter); filter.connect(g); g.connect(bgmGain); src.start();
+}
+
+function _bgmTickStep(track) {
+    if (!audioEnabled) return;
+    const step = track.steps[bgmStepIdx % track.steps.length];
+    if (step.m) _bgmTone(step.m, 0.34, 'triangle', 0.22);
+    if (step.b) _bgmTone(step.b, 0.55, 'sawtooth', 0.18);
+    if (step.d === 'kick') _bgmKick();
+    else if (step.d === 'snare') _bgmSnare();
+    else if (step.d === 'hat') _bgmHat();
+    bgmStepIdx++;
+}
+
+function bgmStart(name) {
+    if (bgmCurrentTrack === name) return;
+    bgmStop();
+    if (!BGM_TRACKS[name]) return;
+    bgmCurrentTrack = name;
+    bgmStepIdx = 0;
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const track = BGM_TRACKS[name];
+    const stepMs = 60000 / track.bpm / 4; // 16th note
+    bgmTimer = setInterval(() => _bgmTickStep(track), stepMs);
+}
+
+function bgmStop() {
+    if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
+    bgmCurrentTrack = null;
+}
+
+function bgmToggleMute() {
+    bgmMuted = !bgmMuted;
+    if (bgmGain) bgmGain.gain.setTargetAtTime(bgmMuted ? 0 : 0.16, audioCtx.currentTime, 0.05);
+}
+
 // 同音冷卻：避免霰彈/連環命中時短時間內重複建大量 audio node 造成 GC 卡頓
 const _SFX_LAST = {};
 const _SFX_COOLDOWN_MS = 30;
@@ -3343,6 +3484,21 @@ class Character {
         const shouldY = neckY + (hipY - neckY) * 0.15;
         const lw = 3;
 
+        // 敵方外光暈（最先畫，被 body 覆蓋顯得是背景氣場）
+        if (this.team === 't' && !this.dead) {
+            const isElite = this.isElite;
+            const _eAuraA = isElite ? 0.18 : 0.07;
+            const _eAuraR = isElite ? 28 : 22;
+            const _eAuraC = isElite ? '#ff44ff' : '#ff5533';
+            ctx.save();
+            ctx.globalAlpha = _eAuraA;
+            ctx.fillStyle = _eAuraC;
+            ctx.beginPath();
+            ctx.arc(sx, sy - h * 0.5, _eAuraR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
         ctx.lineCap = 'round';
         ctx.lineWidth = lw;
 
@@ -3443,6 +3599,75 @@ class Character {
         if (this.team === 't' && !this.dead) {
             const isElite = this.isElite;
             const torsoH = hipY - neckY;
+
+            // 後背包（在 facing 反方向；先畫，蓋上其他配件）
+            const bpx = sx - facing * 7;
+            ctx.fillStyle = '#241608';
+            ctx.fillRect(bpx - 4, neckY + torsoH * 0.16, 5, torsoH * 0.55);
+            ctx.strokeStyle = darkColor;
+            ctx.lineWidth = 0.8;
+            ctx.strokeRect(bpx - 4, neckY + torsoH * 0.16, 5, torsoH * 0.55);
+            // 背包綁帶
+            ctx.strokeStyle = '#0a0500';
+            ctx.lineWidth = 0.5;
+            ctx.beginPath();
+            ctx.moveTo(bpx - 4, neckY + torsoH * 0.32);
+            ctx.lineTo(bpx + 1, neckY + torsoH * 0.32);
+            ctx.moveTo(bpx - 4, neckY + torsoH * 0.55);
+            ctx.lineTo(bpx + 1, neckY + torsoH * 0.55);
+            ctx.stroke();
+
+            // 護甲背心板（中央填色矩形覆蓋軀幹線）
+            ctx.fillStyle = bodyColor;
+            ctx.fillRect(sx - 8, neckY + torsoH * 0.18, 16, torsoH * 0.55);
+            ctx.strokeStyle = darkColor;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(sx - 8, neckY + torsoH * 0.18, 16, torsoH * 0.55);
+            // 護甲反光高光
+            ctx.fillStyle = 'rgba(255,255,255,0.10)';
+            ctx.fillRect(sx - 6, neckY + torsoH * 0.20, 4, torsoH * 0.48);
+            // 菁英額外：護甲邊紫光
+            if (isElite) {
+                ctx.strokeStyle = 'rgba(255,80,255,0.5)';
+                ctx.lineWidth = 1.4;
+                ctx.strokeRect(sx - 8, neckY + torsoH * 0.18, 16, torsoH * 0.55);
+            }
+
+            // 靴甲（腳底深色靴塊）
+            // 從本函式開頭算 lk1x/y, lk2x/y — 在腿部動畫後設值
+            const _bootY1 = hipY + Math.abs(Math.cos(Math.sin(this.legAnim + Math.PI) * 0.5)) * (h * 0.38);
+            const _bootX1 = sx + Math.sin(Math.sin(this.legAnim + Math.PI) * 0.15) * (h * 0.19);
+            const _bootY2 = hipY + Math.abs(Math.cos(Math.sin(this.legAnim) * 0.5)) * (h * 0.38);
+            const _bootX2 = sx + Math.sin(Math.sin(this.legAnim) * 0.15) * (h * 0.19);
+            ctx.fillStyle = '#1a0d05';
+            ctx.fillRect(_bootX1 - 4, _bootY1 - 2, 8, 5);
+            ctx.fillRect(_bootX2 - 4, _bootY2 - 2, 8, 5);
+            ctx.strokeStyle = '#0a0500';
+            ctx.lineWidth = 0.5;
+            ctx.strokeRect(_bootX1 - 4, _bootY1 - 2, 8, 5);
+            ctx.strokeRect(_bootX2 - 4, _bootY2 - 2, 8, 5);
+
+            // 護腕（手部關節護甲）
+            const _handX = sx + Math.cos(aimAngle) * 20;
+            const _handY = shouldY + Math.sin(aimAngle) * 20;
+            ctx.fillStyle = darkColor;
+            ctx.beginPath(); ctx.arc(_handX, _handY, 2.4, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = isElite ? '#ff66ff' : '#664422';
+            ctx.lineWidth = 0.8;
+            ctx.stroke();
+
+            // 彈匣袋（在腰帶 facing 方向）
+            ctx.fillStyle = '#332518';
+            ctx.fillRect(sx + facing * 4, hipY - 8, 5, 7);
+            ctx.strokeStyle = '#1a0d05';
+            ctx.lineWidth = 0.6;
+            ctx.strokeRect(sx + facing * 4, hipY - 8, 5, 7);
+            // 彈匣分隔線
+            ctx.strokeStyle = '#1a0d05'; ctx.lineWidth = 0.4;
+            ctx.beginPath();
+            ctx.moveTo(sx + facing * 4 + 2.5, hipY - 8);
+            ctx.lineTo(sx + facing * 4 + 2.5, hipY - 1);
+            ctx.stroke();
 
             // 面罩（下半臉）
             ctx.fillStyle = darkColor;
@@ -9062,9 +9287,9 @@ class Game {
             const formationOffset = (role, idx) => {
                 // 衝鋒：tank/support 集體往玩家右側緊湊推進；ranged 跟身後不脫節
                 if (_chargeOn) {
-                    if (role === 'tank')    return 60 + idx * 30;   // 玩家右前 60~120
-                    if (role === 'support') return 30 + idx * 30;   // 玩家右側 30~90
-                    return 0 + idx * 30;                             // 玩家身旁 0~60（ranged）
+                    if (role === 'tank')    return 100 + idx * 30;  // 玩家右前 100~160
+                    if (role === 'support') return 60 + idx * 30;   // 玩家右側 60~120
+                    return 20 + idx * 30;                            // 玩家身旁 20~80（ranged）
                 }
                 // 防禦：tank 後方掩護、ranged 緊靠玩家躲、support 略前補位
                 if (_squadCmd === 'defend') {
@@ -9072,10 +9297,10 @@ class Game {
                     if (role === 'support') return 40 + idx * 30;   // 略前 40~100 補位
                     return -30 + idx * 10;                           // ranged -30~-10 緊靠玩家
                 }
-                // 預設（跟隨 / 集火）：原始陣型
-                if (role === 'tank')         return 70 + idx * 50;   // 玩家右前 70~170
-                else if (role === 'support') return -10 + idx * 40;  // 玩家周圍 -10~70
-                return -80 + idx * -40;                              // 後方 -80~-160（ranged）
+                // 預設（跟隨 / 集火）：陣型整體前推（user 反映隊友太愛跟後方敵糾纏）
+                if (role === 'tank')         return 130 + idx * 50;  // 玩家右前 130~230（前推 60）
+                else if (role === 'support') return 50 + idx * 40;   // 玩家右側 50~130（前推 60）
+                return -30 + idx * -30;                              // ranged -30~-90（也前推 50）
             };
             // 先分類計算各 role 的序號
             const roleIdxMap = { tank: 0, support: 0, ranged: 0 };
@@ -9129,14 +9354,24 @@ class Game {
                 const dyToPlayer = ally.y - playerY;
                 // 完全不瞬移。落後就是落後，靠跑跳追上。
 
-                // 尋找前方敵人（距離計算用敵人是否在理想位置+ 200 之內）
+                // 尋找前方敵人 — 偏好 ally 前方目標，忽略遠處後方殿後敵以推進
                 const forwardEnemies = enemies.filter(e =>
-                    e.x > playerX - 150 && Math.abs(e.x - ally.x) < 500
+                    e.x > playerX - 150 && Math.abs(e.x - ally.x) < 520
                 );
-                let nearestEnemy = forwardEnemies.length > 0
-                    ? forwardEnemies.reduce((a, b) =>
-                        Math.abs(a.x - ally.x) < Math.abs(b.x - ally.x) ? a : b)
-                    : null;
+                // 將 forwardEnemies 拆成「ally 前方/同位」vs「ally 後方」
+                const aheadOfAlly = forwardEnemies.filter(e => (e.x - ally.x) >= -40);
+                let nearestEnemy = null;
+                if (aheadOfAlly.length > 0) {
+                    nearestEnemy = aheadOfAlly.reduce((a, b) =>
+                        Math.abs(a.x - ally.x) < Math.abs(b.x - ally.x) ? a : b);
+                } else if (forwardEnemies.length > 0) {
+                    // 只有後方敵人 — 健康時不糾纏，低血才轉身打
+                    if (hpPct < 0.55) {
+                        nearestEnemy = forwardEnemies.reduce((a, b) =>
+                            Math.abs(a.x - ally.x) < Math.abs(b.x - ally.x) ? a : b);
+                    }
+                    // hp > 55% 時 nearestEnemy = null → 走 fallback「沒敵人」分支推進
+                }
                 // 集火模式：強制鎖定 _focusTarget（即使較遠也視為主要交戰目標）
                 const _focusOn = _squadCmd === 'focus' && this._focusTarget && !this._focusTarget.dead;
                 if (_focusOn) nearestEnemy = this._focusTarget;
@@ -11709,6 +11944,24 @@ class Game {
             ctx.font='bold 13px Courier New'; ctx.textAlign='center';
             ctx.fillText(fsLabel, fsX+fsW/2, fsY+23);
             this._fsBtnRect = {x:fsX,y:fsY,w:fsW,h:fsH};
+
+            // ══ 7. 回首頁按鈕（左上角，立即可用） ══
+            const hmW=130, hmH=34, hmX=18, hmY=12;
+            const hmHov = this._homeBtnHover||false;
+            ctx.fillStyle = hmHov?'rgba(60,40,20,0.95)':'rgba(36,22,12,0.90)';
+            ctx.fillRect(hmX,hmY,hmW,hmH);
+            ctx.strokeStyle = hmHov?'#ffaa44':'#7a4a22'; ctx.lineWidth=1.8;
+            ctx.strokeRect(hmX,hmY,hmW,hmH);
+            if (hmHov) {
+                ctx.shadowColor='#ffaa44'; ctx.shadowBlur=10;
+                ctx.strokeRect(hmX,hmY,hmW,hmH);
+                ctx.shadowBlur=0;
+            }
+            ctx.fillStyle = hmHov?'#ffffff':'#ffcc88';
+            ctx.font='bold 14px Courier New'; ctx.textAlign='center';
+            ctx.fillText('← 回首頁', hmX+hmW/2, hmY+23);
+            this._homeBtnRect = {x:hmX,y:hmY,w:hmW,h:hmH};
+
             ctx.globalAlpha=1; ctx.textAlign='left'; ctx.lineWidth=1;
         }
     }
@@ -11797,6 +12050,11 @@ canvas.addEventListener('mousemove', e => {
     if (game && game._fsBtnRect) {
         const fb = game._fsBtnRect;
         game._fsBtnHover = (menuMouseX >= fb.x && menuMouseX <= fb.x + fb.w && menuMouseY >= fb.y && menuMouseY <= fb.y + fb.h);
+    }
+    // Home button hover (debrief screen)
+    if (game && game._homeBtnRect) {
+        const hb = game._homeBtnRect;
+        game._homeBtnHover = (menuMouseX >= hb.x && menuMouseX <= hb.x + hb.w && menuMouseY >= hb.y && menuMouseY <= hb.y + hb.h);
     }
     // Shop item hover
     if (game && game.shopOpen && game._shopPanelRect) {
@@ -14179,6 +14437,14 @@ canvas.addEventListener('click', e => {
             return;
         }
     }
+    // GAME OVER 回首頁按鈕（左上角，立即可用）
+    if (game && game.state === 'lose' && game._homeBtnRect) {
+        const hb = game._homeBtnRect;
+        if (mx >= hb.x && mx <= hb.x + hb.w && my >= hb.y && my <= hb.y + hb.h) {
+            game = null;
+            return;
+        }
+    }
     // GAME OVER 畫面的 RETURN TO MENU 按鈕（需動畫播完才能點）
     if (game && game.state === 'lose' && game._menuBtnRect) {
         const elapsedBtn = Date.now() - (game._deathTime || Date.now());
@@ -14378,6 +14644,15 @@ function loop(timestamp) {
     if (game && game.player && game.player.dead && game.state === 'playing') {
         game.state = 'lose';
         if (!game._deathTime) game._deathTime = Date.now();
+    }
+
+    // BGM 自動切換（依當前狀態）
+    if (audioEnabled) {
+        const _wantBgm = !game ? 'menu'
+                       : (game.state === 'lose' || game.state === 'win') ? 'debrief'
+                       : (game.state === 'playing' && !game.paused) ? 'gameplay'
+                       : null;
+        if (_wantBgm && _wantBgm !== bgmCurrentTrack) bgmStart(_wantBgm);
     }
 
     if (game && game.state === 'playing') {

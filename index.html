@@ -3439,6 +3439,93 @@ class Character {
             ctx.stroke();
         }
 
+        // ── 敵方軍團裝備細節（普通兵 / 菁英）──
+        if (this.team === 't' && !this.dead) {
+            const isElite = this.isElite;
+            const torsoH = hipY - neckY;
+
+            // 面罩（下半臉）
+            ctx.fillStyle = darkColor;
+            ctx.beginPath();
+            ctx.arc(sx, headY + headR * 0.3, headR * 0.78, 0.15, Math.PI - 0.15);
+            ctx.fill();
+            ctx.strokeStyle = isElite ? '#ff66ff' : '#552211';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.arc(sx, headY + headR * 0.3, headR * 0.78, 0.15, Math.PI - 0.15);
+            ctx.stroke();
+            // 呼吸縫
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 0.8;
+            ctx.beginPath();
+            ctx.moveTo(sx - 4, headY + 5);
+            ctx.lineTo(sx + 4, headY + 5);
+            ctx.stroke();
+
+            // 兇狠紅／紫眼（蓋掉前面的黑點）
+            const eyeR = isElite ? 2.6 : 2;
+            const eyeX = sx + facing * headR * 0.42;
+            const eyeY = headY - 1;
+            ctx.fillStyle = isElite ? '#ff66ff' : '#ff3322';
+            ctx.shadowColor = isElite ? '#ff88ff' : '#ff4422';
+            ctx.shadowBlur = 7;
+            ctx.beginPath();
+            ctx.arc(eyeX, eyeY, eyeR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(eyeX - facing * 0.6, eyeY - 0.7, 0.7, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 胸甲帶（橫帶 + 中央徽章）
+            ctx.fillStyle = darkColor;
+            ctx.fillRect(sx - 7, neckY + torsoH * 0.28, 14, Math.max(4, torsoH * 0.18));
+            ctx.strokeStyle = bodyColor;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(sx - 7, neckY + torsoH * 0.28, 14, Math.max(4, torsoH * 0.18));
+            ctx.fillStyle = isElite ? '#ffcc44' : '#aa8844';
+            ctx.beginPath();
+            ctx.arc(sx, neckY + torsoH * 0.36, 1.6, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 肩甲（左右兩塊）
+            ctx.fillStyle = darkColor;
+            ctx.fillRect(sx - 8, shouldY - 3, 4, 5);
+            ctx.fillRect(sx + 4, shouldY - 3, 4, 5);
+            if (isElite) {
+                ctx.strokeStyle = '#ff66ff';
+                ctx.lineWidth = 0.8;
+                ctx.strokeRect(sx - 8, shouldY - 3, 4, 5);
+                ctx.strokeRect(sx + 4, shouldY - 3, 4, 5);
+            }
+
+            // 腰帶
+            ctx.fillStyle = '#1a0d05';
+            ctx.fillRect(sx - 6, hipY - 3, 12, 3);
+            ctx.fillStyle = isElite ? '#ffaa00' : '#996633';
+            ctx.fillRect(sx - 1.5, hipY - 3, 3, 3);
+
+            // 菁英額外：胸口能量核心 + 軀幹能量線
+            if (isElite) {
+                const pulse = 0.6 + Math.sin(Date.now() * 0.008) * 0.4;
+                ctx.fillStyle = `rgba(255,80,255,${pulse})`;
+                ctx.shadowColor = '#ff44ff';
+                ctx.shadowBlur = 7;
+                ctx.beginPath();
+                ctx.arc(sx, neckY + torsoH * 0.62, 2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.strokeStyle = `rgba(220,100,255,${pulse * 0.7})`;
+                ctx.lineWidth = 0.8;
+                ctx.beginPath();
+                ctx.moveTo(sx - 4, neckY + torsoH * 0.72);
+                ctx.lineTo(sx, neckY + torsoH * 0.82);
+                ctx.lineTo(sx + 4, neckY + torsoH * 0.72);
+                ctx.stroke();
+            }
+        }
+
         ctx.lineWidth = 1;
     }
 
@@ -3734,6 +3821,31 @@ class Character {
         const hipY  = sy - h * 0.18;
         const shouldY = neckY + (hipY - neckY) * 0.12;
         const legLen = h * 0.40;
+
+        // ── 地面光環（壓迫感）──
+        ctx.save();
+        const groundPulse = 0.35 + Math.sin(t * 3) * 0.15;
+        const groundR = 56 + Math.sin(t * 1.5) * 6;
+        const groundGr = ctx.createRadialGradient(sx, sy - 2, 6, sx, sy - 2, groundR);
+        groundGr.addColorStop(0, `rgba(${C.eye === '#ff0000' ? '255,40,40' : C.eye === '#ff00ff' ? '255,40,255' : C.eye === '#ffaa00' ? '255,170,40' : '40,255,200'},${groundPulse})`);
+        groundGr.addColorStop(0.6, `rgba(0,0,0,${groundPulse * 0.4})`);
+        groundGr.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = groundGr;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy - 2, groundR, groundR * 0.32, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // 環狀符文（旋轉）
+        ctx.globalAlpha = 0.45;
+        ctx.strokeStyle = C.accent;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy - 2, groundR * 0.85, groundR * 0.27, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 0.25;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy - 2, groundR * 0.55, groundR * 0.18, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
 
         // ── 外光暈 ──
         const glowR = bossState === 'charge' ? 55 + Math.sin(t * 12) * 15
@@ -13292,14 +13404,51 @@ function drawMenu() {
             const _arrowL = { x: _arrowLX, y: _arrowY - _arrowHitH / 2, w: _arrowHitW, h: _arrowHitH };
             const _arrowR = { x: _arrowRX, y: _arrowY - _arrowHitH / 2, w: _arrowHitW, h: _arrowHitH };
             _carouselArrowRects = { L: _arrowL, R: _arrowR };
+            // 捲動方向：vel > 0 → carousel 朝右側位移 = 正在朝「右側」推進
+            // 用 Math.sign(carouselVelocity) 決定哪一側要被點亮
+            const _vel       = carouselVelocity || 0;
+            const _velMag    = Math.min(1, Math.abs(_vel) * 4); // 0~1 強度
+            const _activeDir = Math.sign(_vel);                 // -1 / 0 / +1
             const _drawArrow = (rect, dir, hov) => {
                 const _cx = rect.x + rect.w / 2, _cy = rect.y + rect.h / 2;
                 const _pulse = 0.55 + Math.sin(menuFrame * 0.10 + (dir > 0 ? 0 : Math.PI)) * 0.25;
-                const _alpha = hov ? 1 : (0.45 + _pulse * 0.35);
-                const _size = hov ? 22 : 18;
+                const _isActive = (_activeDir === dir) && _velMag > 0.05;
+                const _alpha = hov ? 1
+                              : _isActive ? (0.65 + _velMag * 0.35)
+                              : (0.45 + _pulse * 0.35);
+                const _size  = hov ? 22
+                              : _isActive ? (18 + _velMag * 10)
+                              : 18;
                 ctx.save();
                 ctx.globalAlpha = _alpha;
-                // 三角形
+
+                // 動態尾跡（有速度時往對側畫殘影）
+                if (_isActive) {
+                    const _trailN = 3;
+                    for (let ti = 1; ti <= _trailN; ti++) {
+                        const _ta = _alpha * (1 - ti / (_trailN + 1)) * 0.55;
+                        const _ts = _size * (1 - ti * 0.18);
+                        const _tox = -dir * ti * 8 * _velMag;
+                        ctx.save();
+                        ctx.globalAlpha = _ta;
+                        ctx.beginPath();
+                        if (dir < 0) {
+                            ctx.moveTo(_cx - _ts + _tox, _cy);
+                            ctx.lineTo(_cx + _ts * 0.55 + _tox, _cy - _ts * 0.85);
+                            ctx.lineTo(_cx + _ts * 0.55 + _tox, _cy + _ts * 0.85);
+                        } else {
+                            ctx.moveTo(_cx + _ts + _tox, _cy);
+                            ctx.lineTo(_cx - _ts * 0.55 + _tox, _cy - _ts * 0.85);
+                            ctx.lineTo(_cx - _ts * 0.55 + _tox, _cy + _ts * 0.85);
+                        }
+                        ctx.closePath();
+                        ctx.fillStyle = '#aadcff';
+                        ctx.fill();
+                        ctx.restore();
+                    }
+                }
+
+                // 主三角形
                 ctx.beginPath();
                 if (dir < 0) { // ◀
                     ctx.moveTo(_cx - _size, _cy);
@@ -13311,15 +13460,20 @@ function drawMenu() {
                     ctx.lineTo(_cx - _size * 0.55, _cy + _size * 0.85);
                 }
                 ctx.closePath();
-                const _col = hov ? '#ffffff' : '#88aacc';
-                const _glow = hov ? '#aadcff' : '#3a5a78';
+                const _col  = hov ? '#ffffff'
+                            : _isActive ? '#ddffff'
+                            : '#88aacc';
+                const _glow = hov ? '#aadcff'
+                            : _isActive ? '#ffffff'
+                            : '#3a5a78';
                 ctx.shadowColor = _glow;
-                ctx.shadowBlur = hov ? 18 : 8;
+                ctx.shadowBlur = hov ? 18 : (_isActive ? (12 + _velMag * 16) : 8);
                 ctx.fillStyle = _col;
                 ctx.fill();
                 ctx.shadowBlur = 0;
-                // 描邊
-                ctx.strokeStyle = hov ? '#ffffffcc' : '#5a7a9aaa';
+                ctx.strokeStyle = hov ? '#ffffffcc'
+                                : _isActive ? '#ffffffcc'
+                                : '#5a7a9aaa';
                 ctx.lineWidth = 1.4;
                 ctx.stroke();
                 ctx.restore();
@@ -13803,24 +13957,24 @@ function drawMenu() {
         ctx.fillText('CONTROLS', GW / 2, 257);
 
         const lines = [
-            ['A / D  /  ← →',   '左右移動'],
-            ['Space / ↑',        '跳躍（二段跳）'],
-            ['S (按住)',          '盾牌（格擋子彈）'],
-            ['左鍵（按住）',      '射擊'],
-            ['右鍵',             '狙擊鏡開鏡 (AWP)'],
-            ['R',                '換彈'],
-            ['C',                '💣 投手榴彈（準心方向拋出）'],
-            ['Q',                '⚡ 技能1（購買後解鎖）'],
-            ['W',                '💥 技能2：流彈 12秒'],
-            ['E',                '🔥 技能3：軍火狂潮 5秒'],
-            ['G',                '🔫 瞭望台架槍模式（站上頂台後）'],
-            ['ESC',              '⏸ 暫停 / 繼續遊戲'],
-            ['Shift (按住)',      '⭐ 開啟軍火商店'],
-            ['1–5 / 滾輪',       '切換武器'],
+            ['A / D  /  ← →',     '左右移動'],
+            ['Space / ↑',          '跳躍（二段跳）'],
+            ['S（按住）',          '🛡 盾牌（格擋正面子彈）'],
+            ['左鍵（按住）',        '射擊'],
+            ['右鍵',               '狙擊鏡開鏡 / 蓄力斬擊（依角色）'],
+            ['R',                  '換彈'],
+            ['F',                  '💣 投擲手榴彈（往準心拋）'],
+            ['Q / W / E',          '⚡ 角色技能 1 / 2 / 3（每角不同）'],
+            ['G',                  '🔫 瞭望台架槍模式（站上頂台）'],
+            ['1–5 / 滾輪',         '切換武器'],
+            ['ESC',                '⏸ 暫停 / 繼續'],
+            ['Shift（按住）',      '⭐ 開啟軍火商店'],
+            ['Tab',                '⛶ 全螢幕切換'],
+            ['軍團 1 / 2 / 3 / 4', '👥 隊伍指令：跟隨 / 防禦 / 集火 / 衝鋒'],
         ];
         ctx.font = '13px Courier New';
         lines.forEach((l, i) => {
-            const y = 272 + i * 26;
+            const y = 268 + i * 24;
             ctx.textAlign = 'right';
             ctx.fillStyle = '#88ccff';
             ctx.fillText(l[0], GW / 2 - 14, y);
@@ -13829,20 +13983,22 @@ function drawMenu() {
             ctx.fillText(l[1], GW / 2 + 14, y);
         });
 
-        // 生存模式說明 (at y ≈ 272 + 11*26 = 558)
-        const tipY = 272 + lines.length * 26 + 14;
+        // 模式說明
+        const tipY = 268 + lines.length * 24 + 16;
         ctx.fillStyle = 'rgba(255,170,68,0.15)';
-        ctx.fillRect(GW / 2 - 300, tipY - 16, 600, 50);
+        ctx.fillRect(GW / 2 - 320, tipY - 16, 640, 70);
         ctx.fillStyle = '#ffaa44';
         ctx.font = 'bold 12px Courier New';
         ctx.textAlign = 'center';
-        ctx.fillText('【生存模式】向右前進 → 敵人越來越強 → 3KM後直升機來襲 → 撐越久越好', GW / 2, tipY);
+        ctx.fillText('【單人模式】向右前進 → 敵人越來越強 → 3KM 後直升機來襲 → 撐越久越好', GW / 2, tipY);
+        ctx.fillStyle = '#88aaff';
+        ctx.fillText('【軍團模式】4 名隊友自動跟隨；1/2/3/4 下指令；INDIA 補血、JULIET 工程裝備', GW / 2, tipY + 18);
         ctx.fillStyle = '#668899';
         ctx.font = '11px Courier New';
-        ctx.fillText('AWP 爆頭可擊落直升機 ‧ 盾牌可防直升機掃射 ‧ 補給箱落地後補充彈藥', GW / 2, tipY + 18);
+        ctx.fillText('AWP 爆頭擊落直升機 ‧ 盾牌防掃射 ‧ 補給箱回血回護甲', GW / 2, tipY + 38);
 
         // 返回
-        const backY = 272 + lines.length * 26 + 14 + 56;
+        const backY = tipY + 70;
         ctx.fillStyle = 'rgba(20,40,60,0.9)';
         ctx.fillRect(GW / 2 - 80, backY, 160, 36);
         ctx.strokeStyle = '#336';
@@ -14052,7 +14208,8 @@ canvas.addEventListener('click', e => {
                 menuState = 'instructions';
             }
         } else if (menuState === 'instructions') {
-            const backY = 272 + 13 * 26 + 14 + 56;
+            // 配合 instructions 渲染：lines.length=14, start 268, row 24, tipY 620, backY tipY+70
+            const backY = 268 + 14 * 24 + 16 + 70;
             if (mx >= cxM - 80 && mx <= cxM + 80 && my >= backY && my <= backY + 36) {
                 menuState = 'main';
             }

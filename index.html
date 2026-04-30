@@ -308,40 +308,77 @@ const BGM_NOTE = {
     A1:55, B1:61.74, C2:65.41, D2:73.42, E2:82.41, F2:87.31, G2:98,
     A2:110, B2:123.47, C3:130.81, D3:146.83, E3:164.81, F3:174.61, G3:196,
     A3:220, B3:246.94, C4:261.63, D4:293.66, E4:329.63, F4:349.23, G4:392,
-    A4:440, B4:493.88, C5:523.25, D5:587.33, E5:659.25, F5:698.46, G5:783.99, A5:880,
+    A4:440, B4:493.88, C5:523.25, D5:587.33, E5:659.25, F5:698.46, G5:783.99,
+    A5:880, B5:987.77, C6:1046.50,
 };
 const _N = BGM_NOTE;
 
-// 各 16th-step 元素：m=主旋律 b=低音 d='kick'/'snare'/'hat'/0
+// 各 16th-step 元素：m=主旋律 b=低音 lead=副旋律(高八度) pad=和弦持續音 d='kick'/'snare'/'hat'/0
+// 主旋律(triangle) + 副旋律(square 較尖銳) + 低音(saw) + pad(sine 持續) + 鼓組
 const BGM_TRACKS = {
-    // 主選單：A 自然小調 78bpm 緩慢行進感（軍事鼓點 + 低音 + 主題）
+    // ── 主選單 78bpm，A 自然小調，4 段 64 步：行進序奏 / 主題A / 主題B / 高潮收束 ──
     menu: { bpm:78, steps:[
-        {m:_N.E4,b:_N.A2,d:'kick'},{m:0,b:0,d:'hat'}, {m:_N.G4,b:0,d:0},     {m:0,b:0,d:'hat'},
-        {m:_N.A4,b:_N.A2,d:'snare'},{m:0,b:0,d:'hat'},{m:_N.G4,b:0,d:0},     {m:_N.E4,b:0,d:'hat'},
-        {m:_N.D4,b:_N.F2,d:'kick'},{m:0,b:0,d:'hat'}, {m:_N.E4,b:0,d:0},     {m:0,b:0,d:'hat'},
-        {m:_N.C4,b:_N.F2,d:'snare'},{m:0,b:0,d:'hat'},{m:_N.D4,b:0,d:0},     {m:_N.A3,b:0,d:'hat'},
-        {m:_N.E4,b:_N.G2,d:'kick'},{m:0,b:0,d:'hat'}, {m:_N.G4,b:0,d:0},     {m:0,b:0,d:'hat'},
-        {m:_N.B4,b:_N.G2,d:'snare'},{m:0,b:0,d:'hat'},{m:_N.A4,b:0,d:0},     {m:_N.G4,b:0,d:'hat'},
-        {m:_N.E4,b:_N.E2,d:'kick'},{m:0,b:0,d:'hat'}, {m:_N.D4,b:0,d:0},     {m:0,b:0,d:'hat'},
-        {m:_N.C4,b:_N.E2,d:'snare'},{m:0,b:0,d:'hat'},{m:_N.A3,b:0,d:0},     {m:0,b:0,d:'hat'},
+        // §1 行進序奏（鼓 + 低音，旋律稀疏）
+        {m:_N.E4,b:_N.A2,d:'kick'},{m:0,b:0,d:'hat'},   {m:0,b:0,d:0},        {m:_N.E4,b:0,d:'hat'},
+        {m:_N.A4,b:_N.A2,d:'snare'},{m:0,b:0,d:'hat'},  {m:_N.G4,b:_N.A2,d:0},{m:_N.E4,b:0,d:'hat'},
+        {m:_N.D4,b:_N.F2,d:'kick'},{m:_N.E4,b:0,d:'hat'},{m:_N.D4,b:0,d:0},   {m:_N.C4,b:0,d:'hat'},
+        {m:_N.A3,b:_N.F2,d:'snare'},{m:0,b:0,d:'hat'},  {m:_N.C4,b:_N.F2,d:0},{m:_N.D4,b:0,d:'hat'},
+        // §2 主題A（旋律加密 + pad）
+        {m:_N.E4,b:_N.A2,lead:_N.A5,pad:_N.E4,d:'kick'},{m:0,b:0,d:'hat'},   {m:_N.G4,b:0,d:0},          {m:_N.A4,b:0,d:'hat'},
+        {m:_N.B4,b:_N.A2,d:'snare'},                    {m:_N.A4,b:0,d:'hat'},{m:_N.G4,b:_N.A2,d:0},     {m:_N.E4,b:0,d:'hat'},
+        {m:_N.D4,b:_N.G2,lead:_N.B5,d:'kick'},          {m:0,b:0,d:'hat'},   {m:_N.E4,b:0,d:0},          {m:_N.G4,b:0,d:'hat'},
+        {m:_N.A4,b:_N.G2,d:'snare'},                    {m:_N.G4,b:0,d:'hat'},{m:_N.E4,b:_N.G2,d:0},     {m:_N.D4,b:0,d:'hat'},
+        // §3 主題B（轉F調感 — 從低音 F 開始，旋律走高）
+        {m:_N.F4,b:_N.F2,pad:_N.A4,d:'kick'},           {m:0,b:0,d:'hat'},   {m:_N.A4,b:0,d:0},          {m:_N.C5,b:0,d:'hat'},
+        {m:_N.D5,b:_N.F2,d:'snare'},                    {m:_N.C5,b:0,d:'hat'},{m:_N.A4,b:0,d:0},          {m:_N.G4,b:0,d:'hat'},
+        {m:_N.E4,b:_N.E2,lead:_N.E5,d:'kick'},          {m:0,b:0,d:'hat'},   {m:_N.G4,b:0,d:0},          {m:_N.B4,b:0,d:'hat'},
+        {m:_N.C5,b:_N.E2,d:'snare'},                    {m:_N.B4,b:0,d:'hat'},{m:_N.A4,b:_N.E2,d:0},     {m:_N.G4,b:0,d:'hat'},
+        // §4 高潮收束（雙聲部 + 重鼓）
+        {m:_N.A4,b:_N.A2,lead:_N.A5,pad:_N.E5,d:'kick'},{m:0,b:0,d:'snare'}, {m:_N.E5,b:0,d:0},          {m:_N.A5,b:0,d:'hat'},
+        {m:_N.G5,b:_N.A2,d:'snare'},                    {m:_N.E5,b:0,d:'hat'},{m:_N.D5,b:_N.A2,d:'kick'},{m:_N.C5,b:0,d:'hat'},
+        {m:_N.B4,b:_N.E2,lead:_N.B5,d:'kick'},          {m:0,b:0,d:'hat'},   {m:_N.A4,b:0,d:'snare'},   {m:_N.E4,b:0,d:'hat'},
+        {m:_N.A4,b:_N.A2,d:'kick'},                     {m:_N.E4,b:0,d:'snare'},{m:_N.A3,b:0,d:0},        {m:0,b:0,d:0},
     ]},
-    // 戰鬥中：132bpm 激昂 鼓點密集 + 推進主題
+    // ── 戰鬥中 132bpm，A 小調 + F/G 大轉，4 段 64 步：推進 / 副歌 / 過門 / 高潮 ──
     gameplay: { bpm:132, steps:[
-        {m:_N.A4,b:_N.A1,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.A4,b:0,d:'snare'},{m:0,b:_N.A1,d:'hat'},
-        {m:_N.C5,b:_N.A1,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.B4,b:0,d:'snare'},{m:_N.A4,b:_N.A1,d:'hat'},
-        {m:_N.E5,b:_N.E2,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.E5,b:0,d:'snare'},{m:0,b:_N.E2,d:'hat'},
-        {m:_N.D5,b:_N.E2,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.C5,b:0,d:'snare'},{m:_N.B4,b:_N.E2,d:'hat'},
-        {m:_N.A4,b:_N.F2,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.G4,b:0,d:'snare'},{m:0,b:_N.F2,d:'hat'},
-        {m:_N.A4,b:_N.F2,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.C5,b:0,d:'snare'},{m:_N.A4,b:_N.F2,d:'hat'},
-        {m:_N.E5,b:_N.G2,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.D5,b:0,d:'snare'},{m:0,b:_N.G2,d:'hat'},
-        {m:_N.C5,b:_N.G2,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.A4,b:0,d:'snare'},{m:_N.A4,b:_N.G2,d:'hat'},
+        // §1 推進（鼓密集 + 主旋律低八度）
+        {m:_N.A3,b:_N.A1,d:'kick'},{m:0,b:0,d:'hat'},  {m:_N.A3,b:0,d:'snare'},{m:_N.E4,b:_N.A1,d:'hat'},
+        {m:_N.A4,b:_N.A1,d:'kick'},{m:_N.G4,b:0,d:'hat'},{m:_N.E4,b:0,d:'snare'},{m:_N.A4,b:_N.A1,d:'hat'},
+        {m:_N.B4,b:_N.E2,d:'kick'},{m:0,b:0,d:'hat'},  {m:_N.A4,b:0,d:'snare'},{m:_N.G4,b:_N.E2,d:'hat'},
+        {m:_N.E4,b:_N.E2,d:'kick'},{m:_N.A4,b:0,d:'hat'},{m:_N.B4,b:0,d:'snare'},{m:_N.C5,b:_N.E2,d:'hat'},
+        // §2 副歌（高音主旋律 + lead 雙聲部）
+        {m:_N.E5,b:_N.A1,lead:_N.A5,pad:_N.A4,d:'kick'},{m:0,b:0,d:'hat'},   {m:_N.E5,b:0,d:'snare'},   {m:_N.D5,b:_N.A1,d:'hat'},
+        {m:_N.C5,b:_N.A1,lead:_N.G5,d:'kick'},          {m:_N.B4,b:0,d:'hat'},{m:_N.A4,b:0,d:'snare'},   {m:_N.C5,b:_N.A1,d:'hat'},
+        {m:_N.D5,b:_N.F2,lead:_N.A5,pad:_N.D5,d:'kick'},{m:0,b:0,d:'hat'},   {m:_N.D5,b:0,d:'snare'},   {m:_N.E5,b:_N.F2,d:'hat'},
+        {m:_N.F5,b:_N.F2,lead:_N.C6,d:'kick'},          {m:_N.E5,b:0,d:'hat'},{m:_N.D5,b:0,d:'snare'},   {m:_N.C5,b:_N.F2,d:'hat'},
+        // §3 過門（低音 G 重音 + 鼓 break）
+        {m:_N.G4,b:_N.G2,d:'kick'}, {m:0,b:0,d:'snare'},{m:_N.A4,b:0,d:'kick'},{m:0,b:0,d:'snare'},
+        {m:_N.B4,b:_N.G2,d:'kick'}, {m:_N.A4,b:0,d:'hat'},{m:_N.G4,b:0,d:'snare'},{m:_N.E4,b:_N.G2,d:'hat'},
+        {m:_N.D4,b:_N.E2,d:'kick'}, {m:0,b:0,d:'hat'},  {m:_N.E4,b:0,d:'snare'},{m:_N.G4,b:_N.E2,d:'hat'},
+        {m:_N.A4,b:_N.E2,d:'kick'}, {m:_N.B4,b:0,d:'hat'},{m:_N.C5,b:0,d:'snare'},{m:_N.D5,b:_N.E2,d:'hat'},
+        // §4 高潮（雙聲部追擊 + 高鼓）
+        {m:_N.E5,b:_N.A1,lead:_N.E5,pad:_N.A4,d:'kick'},{m:_N.D5,b:0,d:'hat'},{m:_N.C5,b:0,d:'snare'},  {m:_N.B4,b:_N.A1,d:'hat'},
+        {m:_N.A4,b:_N.A1,lead:_N.A5,d:'kick'},          {m:_N.B4,b:0,d:'hat'},{m:_N.C5,b:0,d:'snare'},  {m:_N.E5,b:_N.A1,d:'hat'},
+        {m:_N.A5,b:_N.E2,lead:_N.A5,pad:_N.E5,d:'kick'},{m:0,b:0,d:'snare'}, {m:_N.G5,b:0,d:'kick'},    {m:_N.E5,b:_N.E2,d:'snare'},
+        {m:_N.D5,b:_N.E2,d:'kick'},                     {m:_N.C5,b:0,d:'snare'},{m:_N.B4,b:0,d:'kick'}, {m:_N.A4,b:_N.A1,d:'snare'},
     ]},
-    // 結算：70bpm 沉重哀悼軍號感
+    // ── 結算 70bpm，緩慢小調 3 段 48 步：哀悼 / 追憶 / 收束 ──
     debrief: { bpm:70, steps:[
-        {m:_N.A3,b:_N.A2,d:'kick'},{m:0,b:0,d:0},     {m:0,b:0,d:0},     {m:_N.E4,b:0,d:0},
-        {m:_N.A4,b:_N.A2,d:0},     {m:0,b:0,d:'snare'},{m:0,b:0,d:0},     {m:0,b:0,d:0},
-        {m:_N.G4,b:_N.F2,d:'kick'},{m:0,b:0,d:0},     {m:0,b:0,d:0},     {m:_N.E4,b:0,d:0},
-        {m:_N.D4,b:_N.F2,d:0},     {m:0,b:0,d:'snare'},{m:0,b:0,d:0},     {m:_N.C4,b:0,d:0},
+        // §1 哀悼（軍號式長音，稀疏鼓）
+        {m:_N.A3,b:_N.A2,pad:_N.A3,d:'kick'},{m:0,b:0,d:0},{m:0,b:0,d:0},     {m:_N.C4,b:0,d:0},
+        {m:_N.E4,b:_N.A2,d:0},               {m:0,b:0,d:'snare'},{m:_N.A4,b:0,d:0},{m:0,b:0,d:0},
+        {m:_N.G4,b:_N.F2,pad:_N.F4,d:'kick'},{m:0,b:0,d:0},{m:_N.E4,b:0,d:0}, {m:_N.D4,b:0,d:0},
+        {m:_N.C4,b:_N.F2,d:0},               {m:0,b:0,d:'snare'},{m:_N.A3,b:0,d:0},{m:0,b:0,d:0},
+        // §2 追憶（旋律稍密 + 副旋律）
+        {m:_N.E4,b:_N.E2,lead:_N.E5,pad:_N.E4,d:'kick'},{m:0,b:0,d:0},{m:_N.G4,b:0,d:0},{m:_N.A4,b:0,d:0},
+        {m:_N.B4,b:_N.E2,d:'snare'},                    {m:0,b:0,d:0},{m:_N.A4,b:0,d:0},{m:_N.G4,b:0,d:0},
+        {m:_N.A4,b:_N.D2,lead:_N.A5,d:'kick'},          {m:0,b:0,d:0},{m:_N.G4,b:0,d:0},{m:_N.E4,b:0,d:0},
+        {m:_N.D4,b:_N.D2,d:'snare'},                    {m:0,b:0,d:0},{m:_N.C4,b:0,d:0},{m:_N.A3,b:0,d:0},
+        // §3 收束（低音下行回到 A）
+        {m:_N.A3,b:_N.G2,pad:_N.G3,d:'kick'},{m:0,b:0,d:0},{m:_N.B3,b:0,d:0}, {m:_N.D4,b:0,d:0},
+        {m:_N.E4,b:_N.G2,d:0},               {m:0,b:0,d:'snare'},{m:_N.D4,b:0,d:0},{m:_N.C4,b:0,d:0},
+        {m:_N.B3,b:_N.F2,pad:_N.F3,d:'kick'},{m:0,b:0,d:0},{m:_N.A3,b:0,d:0}, {m:_N.G3,b:0,d:0},
+        {m:_N.A3,b:_N.A2,pad:_N.A3,d:'kick'},{m:0,b:0,d:0},{m:0,b:0,d:'snare'},{m:0,b:0,d:0},
     ]},
 };
 
@@ -413,7 +450,9 @@ function _bgmTickStep(track) {
     if (!audioEnabled) return;
     const step = track.steps[bgmStepIdx % track.steps.length];
     if (step.m) _bgmTone(step.m, 0.34, 'triangle', 0.22);
+    if (step.lead) _bgmTone(step.lead, 0.22, 'square', 0.10);  // 副旋律：較尖銳、音量小
     if (step.b) _bgmTone(step.b, 0.55, 'sawtooth', 0.18);
+    if (step.pad) _bgmTone(step.pad, 1.20, 'sine', 0.08);      // 持續和弦音：sine 柔和、長尾
     if (step.d === 'kick') _bgmKick();
     else if (step.d === 'snare') _bgmSnare();
     else if (step.d === 'hat') _bgmHat();
@@ -492,7 +531,7 @@ const CHAR_ROSTER = [
         weapons: ['pistol','ak47','m4a1','knife'],
         mag:     { pistol:12, ak47:30, m4a1:30, knife:Infinity },
         reserve: { pistol:60, ak47:90, m4a1:90, knife:Infinity },
-        visorColor:'#00ccff', helmetColor:'#181818', bodyColor:'#1e3018', accentColor:'#00ddff', beltColor:'#111108',
+        visorColor:'#00ccff', helmetColor:'#3a4a40', bodyColor:'#1e3018', accentColor:'#00ddff', beltColor:'#111108',
         stats: { hp:6, speed:6, firepower:6, mobility:6 },
         unlockAllSkills: false, skillEnergyMult: 1.0,
         passivePistolBonus: 1.0,
@@ -637,7 +676,7 @@ const CHAR_ROSTER = [
         weapons: ['smg','pistol','knife'],
         mag:     { smg:30, pistol:12, knife:Infinity },
         reserve: { smg:90, pistol:60, knife:Infinity },
-        visorColor:'#ff8844', helmetColor:'#1c1208', bodyColor:'#28201c', accentColor:'#ffaa66', beltColor:'#181208',
+        visorColor:'#ff8844', helmetColor:'#ece4d4', bodyColor:'#28201c', accentColor:'#ffaa66', beltColor:'#181208',
         stats: { hp:6, speed:5, firepower:5, mobility:6 },
         unlockAllSkills: false, skillEnergyMult: 1.0,
         passivePistolBonus: 1.0,
@@ -655,7 +694,7 @@ const CHAR_ROSTER = [
         weapons: ['ak47','shotgun','pistol','knife'],
         mag:     { ak47:30, shotgun:8, pistol:12, knife:Infinity },
         reserve: { ak47:90, shotgun:64, pistol:60, knife:Infinity },
-        visorColor:'#ffcc22', helmetColor:'#1e1808', bodyColor:'#241e12', accentColor:'#ffdd44', beltColor:'#181208',
+        visorColor:'#ffcc22', helmetColor:'#e8b020', bodyColor:'#241e12', accentColor:'#ffdd44', beltColor:'#181208',
         stats: { hp:5, speed:4, firepower:8, mobility:4 },
         unlockAllSkills: false, skillEnergyMult: 0.95,
         passivePistolBonus: 1.0,
@@ -12365,31 +12404,116 @@ function _drawCharHeadDetail(sx, hY, r, cid, c, f, vp) {
     const ac = c.accentColor || '#00ddff';
 
     if (cid === 'alpha') {
-        // ── ALPHA 突擊隊長：戰術頭盔 + 天線 + 下巴帶 ──
-        ctx.fillStyle = hc; ctx.strokeStyle = '#2a2a2a'; ctx.lineWidth = Math.max(1, r*0.12);
-        ctx.beginPath(); ctx.arc(sx, hY, r, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-        // 護耳
-        ctx.fillStyle = hc;
-        ctx.fillRect(sx - r - r*0.18, hY - r*0.3, r*0.35, r*0.65);
-        ctx.fillRect(sx + r - r*0.15, hY - r*0.3, r*0.35, r*0.65);
+        // ── ALPHA 突擊隊長：軍規戰術頭盔 + NVG 支架 + 隊長星章 + 通訊耳麥 + 護耳 ──
+        const aR = r * 1.04;
+        // 頭盔本體（slate 軍綠灰，含上端高光）
+        ctx.fillStyle = hc; ctx.strokeStyle = '#1a2018'; ctx.lineWidth = Math.max(1.2, r*0.10);
+        ctx.beginPath(); ctx.arc(sx, hY - r*0.04, aR, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+        // 頭盔立體陰影
+        ctx.save();
+        ctx.beginPath(); ctx.arc(sx, hY - r*0.04, aR, 0, Math.PI*2); ctx.clip();
+        const _aGrad = ctx.createLinearGradient(sx, hY - aR, sx, hY + aR);
+        _aGrad.addColorStop(0, 'rgba(220,230,210,0.30)');
+        _aGrad.addColorStop(0.55, 'rgba(0,0,0,0)');
+        _aGrad.addColorStop(1, 'rgba(0,0,0,0.45)');
+        ctx.fillStyle = _aGrad;
+        ctx.fillRect(sx - aR, hY - aR - r*0.04, aR*2, aR*2);
+        ctx.restore();
+        // 頂部側裝設導軌（兩條金屬軌）
+        ctx.fillStyle = '#0e1410'; ctx.strokeStyle = '#3a4438';
+        ctx.lineWidth = Math.max(0.5, r*0.04);
+        ctx.fillRect(sx - r*0.78, hY - r*0.95, r*0.36, r*0.10);
+        ctx.fillRect(sx + r*0.42, hY - r*0.95, r*0.36, r*0.10);
+        ctx.strokeRect(sx - r*0.78, hY - r*0.95, r*0.36, r*0.10);
+        ctx.strokeRect(sx + r*0.42, hY - r*0.95, r*0.36, r*0.10);
+        // 導軌螺絲
+        ctx.fillStyle = '#888';
+        [-r*0.74, -r*0.50, r*0.46, r*0.70].forEach(dx => {
+            ctx.beginPath(); ctx.arc(sx + dx, hY - r*0.90, r*0.04, 0, Math.PI*2); ctx.fill();
+        });
+        // NVG 支架（前額金屬扣件）
+        ctx.fillStyle = '#2a3028'; ctx.strokeStyle = '#0a0e08';
+        ctx.lineWidth = Math.max(0.5, r*0.05);
+        ctx.fillRect(sx - r*0.22, hY - r*0.65, r*0.44, r*0.22);
+        ctx.strokeRect(sx - r*0.22, hY - r*0.65, r*0.44, r*0.22);
+        // NVG 螺絲（中央）
+        ctx.fillStyle = '#aaa';
+        ctx.beginPath(); ctx.arc(sx, hY - r*0.54, r*0.06, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#222';
+        ctx.fillRect(sx - r*0.04, hY - r*0.55, r*0.08, r*0.02);
+        // 前額色帶（隊長識別青色）
+        ctx.fillStyle = ac + '66';
+        ctx.fillRect(sx - r*0.78, hY - r*0.42, r*1.56, r*0.10);
+        // 隊長星章（前額中央，accentColor 發光）
+        ctx.save();
+        ctx.translate(sx, hY - r*0.30);
+        ctx.fillStyle = ac;
+        ctx.shadowColor = ac; ctx.shadowBlur = 8;
+        ctx.beginPath();
+        for (let si = 0; si < 5; si++) {
+            const _ang = -Math.PI/2 + si * Math.PI*2/5;
+            const _ang2 = _ang + Math.PI/5;
+            ctx.lineTo(Math.cos(_ang) * r*0.20, Math.sin(_ang) * r*0.20);
+            ctx.lineTo(Math.cos(_ang2) * r*0.08, Math.sin(_ang2) * r*0.08);
+        }
+        ctx.closePath(); ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.restore();
+        // 護耳（黑色橡膠 + 通訊耳麥）
+        ctx.fillStyle = '#0e1208'; ctx.strokeStyle = '#3a4438';
+        ctx.lineWidth = Math.max(0.5, r*0.05);
+        ctx.fillRect(sx - aR - r*0.18, hY - r*0.20, r*0.40, r*0.78);
+        ctx.fillRect(sx + aR - r*0.22, hY - r*0.20, r*0.40, r*0.78);
+        ctx.strokeRect(sx - aR - r*0.18, hY - r*0.20, r*0.40, r*0.78);
+        ctx.strokeRect(sx + aR - r*0.22, hY - r*0.20, r*0.40, r*0.78);
+        // 耳麥圓盤（外側）
+        ctx.fillStyle = '#181c10';
+        ctx.beginPath(); ctx.arc(sx - aR - r*0.04, hY + r*0.20, r*0.18, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx + aR + r*0.04, hY + r*0.20, r*0.18, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = '#3a4438';
+        ctx.beginPath(); ctx.arc(sx - aR - r*0.04, hY + r*0.20, r*0.18, 0, Math.PI*2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(sx + aR + r*0.04, hY + r*0.20, r*0.18, 0, Math.PI*2); ctx.stroke();
+        // 耳麥指示燈（朝向側）
+        ctx.fillStyle = ac;
+        ctx.shadowColor = ac; ctx.shadowBlur = 6;
+        ctx.beginPath(); ctx.arc(sx + f*(aR + r*0.04), hY + r*0.20, r*0.05, 0, Math.PI*2); ctx.fill();
+        ctx.shadowBlur = 0;
+        // 通訊 boom mic（從朝向側耳麥延伸到嘴角）
+        ctx.strokeStyle = '#3a4438'; ctx.lineWidth = Math.max(0.6, r*0.06);
+        ctx.beginPath();
+        ctx.moveTo(sx + f*(aR + r*0.06), hY + r*0.30);
+        ctx.quadraticCurveTo(sx + f*(aR + r*0.30), hY + r*0.62, sx + f*r*0.30, hY + r*0.78);
+        ctx.stroke();
+        // mic 頭
+        ctx.fillStyle = '#181c10';
+        ctx.beginPath(); ctx.arc(sx + f*r*0.30, hY + r*0.78, r*0.08, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = ac;
+        ctx.beginPath(); ctx.arc(sx + f*r*0.28, hY + r*0.76, r*0.04, 0, Math.PI*2); ctx.fill();
         // 下巴帶
-        ctx.strokeStyle = '#444'; ctx.lineWidth = Math.max(0.6, r*0.07);
-        ctx.beginPath(); ctx.arc(sx, hY, r*0.88, 0.5, Math.PI-0.5); ctx.stroke();
-        // 天線
-        ctx.strokeStyle = '#555'; ctx.lineWidth = Math.max(0.8, r*0.08);
-        ctx.beginPath(); ctx.moveTo(sx + r*0.6, hY - r*0.7);
-        ctx.lineTo(sx + r*0.5, hY - r*1.45); ctx.stroke();
-        ctx.fillStyle = vc; ctx.beginPath();
-        ctx.arc(sx + r*0.5, hY - r*1.45, r*0.1, 0, Math.PI*2); ctx.fill();
-        // 前額色帶
-        ctx.fillStyle = ac + '44';
-        ctx.fillRect(sx - r*0.85, hY - r*0.5, r*1.7, r*0.22);
-        // 護目鏡
+        ctx.strokeStyle = '#222'; ctx.lineWidth = Math.max(0.6, r*0.06);
+        ctx.beginPath(); ctx.arc(sx, hY, aR*0.92, 0.4, Math.PI-0.4); ctx.stroke();
+        // 天線（後方）
+        ctx.strokeStyle = '#3a4438'; ctx.lineWidth = Math.max(0.8, r*0.08);
+        ctx.beginPath(); ctx.moveTo(sx - f*r*0.55, hY - r*0.75);
+        ctx.quadraticCurveTo(sx - f*r*0.65, hY - r*1.10, sx - f*r*0.50, hY - r*1.55); ctx.stroke();
+        ctx.fillStyle = ac;
+        ctx.shadowColor = ac; ctx.shadowBlur = 6;
+        ctx.beginPath(); ctx.arc(sx - f*r*0.50, hY - r*1.55, r*0.10, 0, Math.PI*2); ctx.fill();
+        ctx.shadowBlur = 0;
+        // 護目鏡（青色帶細邊框）
+        ctx.fillStyle = '#0a0e08';
+        ctx.beginPath(); ctx.ellipse(sx + f*r*0.20, hY + r*0.10, r*0.55, r*0.30, f*0.08, 0, Math.PI*2); ctx.fill();
         ctx.globalAlpha = vp; ctx.fillStyle = vc;
-        ctx.beginPath(); ctx.ellipse(sx + f*r*0.25, hY + r*0.1, r*0.48, r*0.26, f*0.1, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(sx + f*r*0.20, hY + r*0.10, r*0.50, r*0.26, f*0.08, 0, Math.PI*2); ctx.fill();
         ctx.globalAlpha = 1;
-        ctx.fillStyle = 'rgba(255,255,255,0.35)';
-        ctx.beginPath(); ctx.arc(sx + f*r*0.15, hY, r*0.1, 0, Math.PI*2); ctx.fill();
+        // 護目鏡分割線（雙鏡）
+        ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = Math.max(0.4, r*0.05);
+        ctx.beginPath(); ctx.moveTo(sx + f*r*0.20, hY + r*-0.16); ctx.lineTo(sx + f*r*0.20, hY + r*0.36); ctx.stroke();
+        // 護目鏡高光
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.beginPath(); ctx.arc(sx + f*r*0.05, hY + r*0.02, r*0.10, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.30)';
+        ctx.fillRect(sx + f*r*-0.10, hY + r*0.05, r*0.18, r*0.03);
 
     } else if (cid === 'bravo') {
         // ── BRAVO 重裝衝鋒：厚重頭盔 + 面罩 + 鉚釘 ──
@@ -12628,129 +12752,176 @@ function _drawCharHeadDetail(sx, hY, r, cid, c, f, vp) {
         ctx.beginPath(); ctx.arc(sx - hR*0.55, hY + hR*0.75, r*0.1, 0, Math.PI*2); ctx.fill();
 
     } else if (cid === 'india') {
-        // ── INDIA / IRONSIDE 戰場醫療兵：醫療頭盔 + 大紅十字 + 頭燈 + 醫療口罩 ──
-        ctx.fillStyle = hc; ctx.strokeStyle = '#2a1a10'; ctx.lineWidth = Math.max(1, r*0.12);
-        ctx.beginPath(); ctx.arc(sx, hY, r * 1.05, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+        // ── IRONSIDE 戰場醫療兵：白色醫療頭盔 + 巨大紅十字 + 頭燈 + 紅十字口罩 ──
+        // 白頭盔本體
+        const iR = r * 1.08;
+        ctx.fillStyle = hc; ctx.strokeStyle = '#7a6c58'; ctx.lineWidth = Math.max(1.2, r*0.10);
+        ctx.beginPath(); ctx.arc(sx, hY, iR, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+        // 頭盔陰影（下半部加深營造立體感）
+        ctx.save();
+        ctx.beginPath(); ctx.arc(sx, hY, iR, 0, Math.PI*2); ctx.clip();
+        const _iShade = ctx.createLinearGradient(sx, hY - iR, sx, hY + iR);
+        _iShade.addColorStop(0, 'rgba(255,255,255,0.0)');
+        _iShade.addColorStop(0.55, 'rgba(120,100,80,0.0)');
+        _iShade.addColorStop(1, 'rgba(60,40,20,0.35)');
+        ctx.fillStyle = _iShade;
+        ctx.fillRect(sx - iR, hY - iR, iR*2, iR*2);
+        ctx.restore();
+        // 頭盔頂部高光
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.beginPath(); ctx.ellipse(sx - r*0.25, hY - r*0.65, r*0.32, r*0.10, -0.3, 0, Math.PI*2); ctx.fill();
         // 護耳
-        ctx.fillStyle = hc;
-        ctx.fillRect(sx - r - r*0.22, hY - r*0.3, r*0.4, r*0.7);
-        ctx.fillRect(sx + r - r*0.18, hY - r*0.3, r*0.4, r*0.7);
-        // 額帶（白色衛生帶）
-        ctx.fillStyle = '#f0f0f0';
-        ctx.fillRect(sx - r*0.95, hY - r*0.55, r*1.9, r*0.22);
-        ctx.strokeStyle = '#aaa'; ctx.lineWidth = Math.max(0.4, r*0.04);
-        ctx.strokeRect(sx - r*0.95, hY - r*0.55, r*1.9, r*0.22);
-        // 額帶上的大紅十字（顯眼辨識）
-        ctx.fillStyle = '#dd1122';
-        ctx.fillRect(sx - r*0.10, hY - r*0.58, r*0.20, r*0.28);
-        ctx.fillRect(sx - r*0.28, hY - r*0.50, r*0.56, r*0.10);
-        // 紅十字白邊高光
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(0.4, r*0.04);
-        ctx.strokeRect(sx - r*0.10, hY - r*0.58, r*0.20, r*0.28);
-        ctx.strokeRect(sx - r*0.28, hY - r*0.50, r*0.56, r*0.10);
-        // 側頭燈（暖橘發光）
-        ctx.fillStyle = '#221608';
-        ctx.fillRect(sx + f*r*0.82, hY - r*0.20, r*0.30, r*0.20);
+        ctx.fillStyle = hc; ctx.strokeStyle = '#7a6c58'; ctx.lineWidth = Math.max(0.6, r*0.06);
+        ctx.fillRect(sx - iR - r*0.18, hY - r*0.20, r*0.40, r*0.70);
+        ctx.fillRect(sx + iR - r*0.22, hY - r*0.20, r*0.40, r*0.70);
+        ctx.strokeRect(sx - iR - r*0.18, hY - r*0.20, r*0.40, r*0.70);
+        ctx.strokeRect(sx + iR - r*0.22, hY - r*0.20, r*0.40, r*0.70);
+        // 巨大紅十字（佔據頭盔正面 60%）
+        ctx.fillStyle = '#cc1828';
+        const _crX = sx, _crY = hY - r*0.18;
+        ctx.fillRect(_crX - r*0.18, _crY - r*0.55, r*0.36, r*0.85);   // 縱
+        ctx.fillRect(_crX - r*0.55, _crY - r*0.18, r*1.10, r*0.36);   // 橫
+        // 紅十字白邊
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(0.6, r*0.06);
+        ctx.strokeRect(_crX - r*0.18, _crY - r*0.55, r*0.36, r*0.85);
+        ctx.strokeRect(_crX - r*0.55, _crY - r*0.18, r*1.10, r*0.36);
+        // 紅十字內紅色高光
+        ctx.fillStyle = 'rgba(255,180,180,0.55)';
+        ctx.fillRect(_crX - r*0.14, _crY - r*0.51, r*0.10, r*0.20);
+        // 側頭燈（金屬殼 + 暖橘發光燈泡）
+        ctx.fillStyle = '#3a2c20'; ctx.strokeStyle = '#1a1208'; ctx.lineWidth = Math.max(0.5, r*0.05);
+        ctx.fillRect(sx + f*r*0.78, hY - r*0.25, r*0.32, r*0.22);
+        ctx.strokeRect(sx + f*r*0.78, hY - r*0.25, r*0.32, r*0.22);
         ctx.fillStyle = ac;
-        ctx.shadowColor = ac; ctx.shadowBlur = 8;
-        ctx.beginPath(); ctx.arc(sx + f*r*0.96, hY - r*0.09, r*0.09, 0, Math.PI*2); ctx.fill();
+        ctx.shadowColor = ac; ctx.shadowBlur = 10;
+        ctx.beginPath(); ctx.arc(sx + f*r*0.94, hY - r*0.13, r*0.10, 0, Math.PI*2); ctx.fill();
         ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.beginPath(); ctx.arc(sx + f*r*0.92, hY - r*0.16, r*0.04, 0, Math.PI*2); ctx.fill();
+        // 頭盔下緣黑色帶（與頭盔分界）
+        ctx.fillStyle = '#2a1c10';
+        ctx.fillRect(sx - iR*0.92, hY + r*0.40, iR*1.84, r*0.10);
         // 護目鏡（暖橘）
         ctx.globalAlpha = vp; ctx.fillStyle = vc;
-        ctx.beginPath(); ctx.ellipse(sx + f*r*0.2, hY + r*0.12, r*0.5, r*0.24, f*0.1, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(sx + f*r*0.18, hY + r*0.20, r*0.55, r*0.22, f*0.1, 0, Math.PI*2); ctx.fill();
         ctx.globalAlpha = 1;
-        ctx.fillStyle = 'rgba(255,255,255,0.45)';
-        ctx.beginPath(); ctx.arc(sx + f*r*0.05, hY + r*0.04, r*0.12, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = '#7a3010'; ctx.lineWidth = Math.max(0.4, r*0.04);
+        ctx.beginPath(); ctx.ellipse(sx + f*r*0.18, hY + r*0.20, r*0.55, r*0.22, f*0.1, 0, Math.PI*2); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.beginPath(); ctx.arc(sx + f*r*0.0, hY + r*0.13, r*0.13, 0, Math.PI*2); ctx.fill();
         // 醫療口罩（白底）
-        ctx.fillStyle = '#ececdc';
+        ctx.fillStyle = '#f4f0e0';
         ctx.beginPath();
-        ctx.moveTo(sx - r*0.6, hY + r*0.36);
-        ctx.lineTo(sx + r*0.6, hY + r*0.36);
-        ctx.lineTo(sx + r*0.45, hY + r*0.92);
-        ctx.lineTo(sx - r*0.45, hY + r*0.92);
+        ctx.moveTo(sx - r*0.65, hY + r*0.50);
+        ctx.lineTo(sx + r*0.65, hY + r*0.50);
+        ctx.lineTo(sx + r*0.50, hY + r*1.00);
+        ctx.lineTo(sx - r*0.50, hY + r*1.00);
         ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = '#999'; ctx.lineWidth = Math.max(0.5, r*0.05);
+        ctx.strokeStyle = '#888'; ctx.lineWidth = Math.max(0.5, r*0.05);
         ctx.stroke();
-        // 口罩中央小紅十字
+        // 口罩中央紅十字
         ctx.fillStyle = '#cc2233';
-        ctx.fillRect(sx - r*0.05, hY + r*0.55, r*0.10, r*0.16);
-        ctx.fillRect(sx - r*0.12, hY + r*0.59, r*0.24, r*0.06);
+        ctx.fillRect(sx - r*0.07, hY + r*0.62, r*0.14, r*0.24);
+        ctx.fillRect(sx - r*0.18, hY + r*0.68, r*0.36, r*0.10);
         // 口罩繩
         ctx.strokeStyle = '#aaa'; ctx.lineWidth = Math.max(0.4, r*0.04);
-        ctx.beginPath(); ctx.moveTo(sx - r*0.6, hY + r*0.36); ctx.lineTo(sx - r*1.0, hY + r*0.05); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(sx + r*0.6, hY + r*0.36); ctx.lineTo(sx + r*1.0, hY + r*0.05); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(sx - r*0.65, hY + r*0.50); ctx.lineTo(sx - r*1.05, hY + r*0.15); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(sx + r*0.65, hY + r*0.50); ctx.lineTo(sx + r*1.05, hY + r*0.15); ctx.stroke();
 
     } else if (cid === 'juliet') {
-        // ── JULIET 工程兵：工程帽 + 大帽簷 + 大 J 字 + 焊接護目鏡 + 防塵罩 ──
-        const jR = r * 1.10;
-        // 帽體（圓頂）
-        ctx.fillStyle = hc; ctx.strokeStyle = '#1e1808'; ctx.lineWidth = Math.max(1, r*0.12);
+        // ── JULIET 工程兵：黃色硬式工程帽 + 黑條紋 + 大「J」字 + 焊接護目鏡 + 防塵罩 ──
+        const jR = r * 1.12;
+        // 帽體（圓頂 — 工業黃硬殼）
+        ctx.fillStyle = hc; ctx.strokeStyle = '#5a3808'; ctx.lineWidth = Math.max(1.2, r*0.10);
         ctx.beginPath();
-        ctx.moveTo(sx - jR, hY + r*0.1);
-        ctx.quadraticCurveTo(sx, hY - r*1.20, sx + jR, hY + r*0.1);
-        ctx.lineTo(sx + jR, hY + r*0.5);
-        ctx.lineTo(sx - jR, hY + r*0.5);
+        ctx.moveTo(sx - jR, hY + r*0.10);
+        ctx.quadraticCurveTo(sx, hY - r*1.25, sx + jR, hY + r*0.10);
         ctx.closePath(); ctx.fill(); ctx.stroke();
-        // 帽頂三條紋（工業風）
-        ctx.strokeStyle = ac; ctx.lineWidth = Math.max(0.8, r*0.09);
-        [-r*0.45, 0, r*0.45].forEach(dx => {
+        // 帽體立體陰影
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(sx - jR, hY + r*0.10);
+        ctx.quadraticCurveTo(sx, hY - r*1.25, sx + jR, hY + r*0.10);
+        ctx.closePath(); ctx.clip();
+        const _jShade = ctx.createLinearGradient(sx, hY - r*1.2, sx, hY + r*0.1);
+        _jShade.addColorStop(0, 'rgba(255,255,200,0.45)');
+        _jShade.addColorStop(0.6, 'rgba(0,0,0,0)');
+        _jShade.addColorStop(1, 'rgba(60,40,0,0.40)');
+        ctx.fillStyle = _jShade;
+        ctx.fillRect(sx - jR, hY - r*1.3, jR*2, r*1.5);
+        ctx.restore();
+        // 帽頂中央三條黑色防滑紋
+        ctx.strokeStyle = '#241808'; ctx.lineWidth = Math.max(0.8, r*0.10);
+        ctx.lineCap = 'round';
+        [-r*0.42, 0, r*0.42].forEach(dx => {
             ctx.beginPath();
-            ctx.moveTo(sx + dx, hY - r*0.95);
-            ctx.lineTo(sx + dx, hY - r*0.10);
+            ctx.moveTo(sx + dx, hY - r*0.98);
+            ctx.lineTo(sx + dx, hY - r*0.18);
             ctx.stroke();
         });
-        // 大帽簷（橫跨整個前方）
-        ctx.fillStyle = ac;
+        // 大帽簷（前緣加深，更立體）
+        ctx.fillStyle = '#a87808'; ctx.strokeStyle = '#3a2008';
+        ctx.lineWidth = Math.max(0.6, r*0.06);
         ctx.beginPath();
-        ctx.moveTo(sx - jR*0.95, hY + r*0.1);
-        ctx.lineTo(sx + jR*0.95, hY + r*0.1);
-        ctx.lineTo(sx + jR*0.85, hY + r*0.30);
-        ctx.lineTo(sx - jR*0.85, hY + r*0.30);
-        ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = '#1e1808'; ctx.lineWidth = Math.max(0.6, r*0.06);
-        ctx.stroke();
-        // 帽前大「J」標識（黑底黃字，比 ALPHA 天線更顯眼）
-        ctx.fillStyle = '#000';
-        ctx.fillRect(sx - r*0.30, hY - r*0.55, r*0.60, r*0.40);
-        ctx.strokeStyle = ac; ctx.lineWidth = Math.max(0.5, r*0.05);
-        ctx.strokeRect(sx - r*0.30, hY - r*0.55, r*0.60, r*0.40);
+        ctx.moveTo(sx - jR*1.05, hY + r*0.08);
+        ctx.lineTo(sx + jR*1.05, hY + r*0.08);
+        ctx.lineTo(sx + jR*0.92, hY + r*0.34);
+        ctx.lineTo(sx - jR*0.92, hY + r*0.34);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // 帽簷高光
+        ctx.fillStyle = 'rgba(255,235,150,0.45)';
+        ctx.fillRect(sx - jR*0.95, hY + r*0.10, jR*1.90, r*0.04);
+        // 帽前大「J」標識（黑底亮黃字 + 強光暈）
+        ctx.fillStyle = '#181208';
+        ctx.fillRect(sx - r*0.34, hY - r*0.62, r*0.68, r*0.46);
+        ctx.strokeStyle = ac; ctx.lineWidth = Math.max(0.6, r*0.06);
+        ctx.strokeRect(sx - r*0.34, hY - r*0.62, r*0.68, r*0.46);
         ctx.fillStyle = ac;
-        ctx.shadowColor = ac; ctx.shadowBlur = 6;
-        ctx.font = `bold ${Math.max(10, r*0.55)}px Courier New`;
+        ctx.shadowColor = ac; ctx.shadowBlur = 8;
+        ctx.font = `bold ${Math.max(12, r*0.62)}px Courier New`;
         ctx.textAlign = 'center';
-        ctx.fillText('J', sx, hY - r*0.22);
+        ctx.fillText('J', sx, hY - r*0.24);
         ctx.shadowBlur = 0;
         ctx.textAlign = 'left';
-        // 焊接護目鏡（方形）
-        ctx.fillStyle = '#0a0a06'; ctx.strokeStyle = '#665522';
-        ctx.lineWidth = Math.max(0.7, r*0.08);
-        ctx.fillRect(sx - r*0.78, hY + r*0.32, r*1.56, r*0.34);
-        ctx.strokeRect(sx - r*0.78, hY + r*0.32, r*1.56, r*0.34);
-        // 護目鏡反光（黃綠玻璃）
+        // 護耳（黑色橡膠 + 黃邊條）
+        ctx.fillStyle = '#1a1208';
+        ctx.fillRect(sx - jR - r*0.06, hY - r*0.05, r*0.22, r*0.55);
+        ctx.fillRect(sx + jR - r*0.16, hY - r*0.05, r*0.22, r*0.55);
+        ctx.fillStyle = ac;
+        ctx.fillRect(sx - jR - r*0.06, hY + r*0.45, r*0.22, r*0.05);
+        ctx.fillRect(sx + jR - r*0.16, hY + r*0.45, r*0.22, r*0.05);
+        // 焊接護目鏡（金屬框）
+        ctx.fillStyle = '#0a0a06'; ctx.strokeStyle = '#7a5520';
+        ctx.lineWidth = Math.max(0.8, r*0.08);
+        ctx.fillRect(sx - r*0.82, hY + r*0.34, r*1.64, r*0.36);
+        ctx.strokeRect(sx - r*0.82, hY + r*0.34, r*1.64, r*0.36);
+        // 鏡片反光（亮黃綠玻璃）
         ctx.globalAlpha = vp; ctx.fillStyle = vc;
-        ctx.fillRect(sx - r*0.72, hY + r*0.36, r*1.44, r*0.26);
+        ctx.fillRect(sx - r*0.76, hY + r*0.38, r*1.52, r*0.28);
         ctx.globalAlpha = 1;
-        // 鏡片中央分割線
-        ctx.strokeStyle = '#332'; ctx.lineWidth = Math.max(0.7, r*0.07);
-        ctx.beginPath(); ctx.moveTo(sx, hY + r*0.32); ctx.lineTo(sx, hY + r*0.66); ctx.stroke();
-        // 高光
-        ctx.fillStyle = 'rgba(255,255,255,0.5)';
-        ctx.fillRect(sx - r*0.6, hY + r*0.40, r*0.36, r*0.06);
-        // 下巴防塵罩
-        ctx.fillStyle = '#3a2c1a';
+        // 鏡片中央分割線（黑色橫梁）
+        ctx.fillStyle = '#1a1208';
+        ctx.fillRect(sx - r*0.04, hY + r*0.34, r*0.08, r*0.36);
+        // 鏡片高光
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.fillRect(sx - r*0.62, hY + r*0.42, r*0.36, r*0.06);
+        ctx.fillRect(sx + r*0.30, hY + r*0.42, r*0.30, r*0.06);
+        // 下巴防塵罩（金屬灰）
+        ctx.fillStyle = '#4a3a2a'; ctx.strokeStyle = '#1a1208';
+        ctx.lineWidth = Math.max(0.5, r*0.05);
         ctx.beginPath();
-        ctx.moveTo(sx - r*0.55, hY + r*0.7);
-        ctx.lineTo(sx + r*0.55, hY + r*0.7);
-        ctx.lineTo(sx + r*0.4, hY + r*1.0);
-        ctx.lineTo(sx - r*0.4, hY + r*1.0);
-        ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = '#221610'; ctx.lineWidth = Math.max(0.5, r*0.05);
+        ctx.moveTo(sx - r*0.58, hY + r*0.74);
+        ctx.lineTo(sx + r*0.58, hY + r*0.74);
+        ctx.lineTo(sx + r*0.42, hY + r*1.05);
+        ctx.lineTo(sx - r*0.42, hY + r*1.05);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // 濾網中心圓（黃環）
+        ctx.fillStyle = '#1a1208';
+        ctx.beginPath(); ctx.arc(sx, hY + r*0.90, r*0.14, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = ac; ctx.lineWidth = Math.max(0.5, r*0.05);
         ctx.stroke();
-        // 防塵罩濾網中心圓
-        ctx.fillStyle = '#1a1008';
-        ctx.beginPath(); ctx.arc(sx, hY + r*0.85, r*0.12, 0, Math.PI*2); ctx.fill();
-        ctx.strokeStyle = '#665522'; ctx.lineWidth = Math.max(0.4, r*0.04);
-        ctx.stroke();
+        ctx.strokeStyle = '#7a5520'; ctx.lineWidth = Math.max(0.4, r*0.04);
+        ctx.beginPath(); ctx.arc(sx, hY + r*0.90, r*0.07, 0, Math.PI*2); ctx.stroke();
 
     } else {
         // ── 預設通用 ──

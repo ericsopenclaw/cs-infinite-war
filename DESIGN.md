@@ -70,13 +70,13 @@
 | **DELTA** | 急速先鋒 | 320 | 7.5 | 0 | Dual Pistol | 極速雙槍 + 15% 閃避 |
 | **ECHO** | 爆破專家 | 380 | 4.5 | 20 | M4A1 / Shotgun | 全技能解鎖 + 爆炸特化 |
 | **FOXTROT** | 刀鋒衛士 | 400 | 5.2 | 40 | Blade | 近戰吸血 + 瞬移 |
-| **GOLF** | 影幽特工 | 260 | 6.2 | 0 | SMG | 隱形暗殺 + 煙幕 |
-| **HOTEL** | 空襲指揮官 | 300 | 4.0 | 10 | SMG | 可駕駛戰機 + 空投 |
-| **INDIA** | 戰場醫療兵 | 340 | 4.8 | 15 | SMG / Pistol | 軍團 200px 內每秒 +0.5 HP；Q 治療掃描、W 治療場域、E 戰場復活 |
+| **GHOST** (id: golf) | 影幽特工 | 260 | 6.2 | 0 | SMG | 隱形暗殺 + 煙幕 |
+| **HAWKEYE** (id: hotel) | 空襲指揮官 | 300 | 4.0 | 10 | SMG | 可駕駛戰機 + 空投 |
+| **IRONSIDE** (id: india) | 戰場醫療兵 | 340 | 4.8 | 15 | SMG / Pistol | 軍團 200px 內每秒 +0.5 HP；Q 治療掃描、W 治療場域、E 戰場復活 |
 | **JULIET** | 工程兵 | 330 | 4.5 | 25 | AK47 / Shotgun | 爆炸傷害 ×1.30；Q 感應地雷、W 哨兵砲塔、E 砲擊呼叫 |
 
 ### 設計原則
-- **代號用 NATO 語音字母 A–J**：ALPHA、BRAVO、CHARLIE、DELTA、ECHO、FOXTROT、GOLF、HOTEL、INDIA、JULIET
+- **代號**：以 NATO 字母為內部 id（alpha–juliet），顯示名為軍事代號（IRONSIDE 醫療、HAWKEYE 飛官、GHOST 隱形、JULIET 工程，其餘沿用 NATO 字母）
 - **每個角色都有明確短板**：BRAVO 慢、CHARLIE 脆、GOLF 火力弱
 - **Q/W/E 三層設計**：短 CD 主戰技 / 中 CD 強化 / 長 CD 大招
 - **被動 ≠ 主動**：被動決定日常玩法手感，主動決定關鍵時刻
@@ -86,7 +86,7 @@
 `visorColor` / `helmetColor` / `bodyColor` / `accentColor` / `beltColor`
 
 戰場上一眼能辨認的主色：
-ALPHA 青藍、BRAVO 橙、CHARLIE 綠、DELTA 紅、ECHO 紫、FOXTROT 金黃、GOLF 青綠、HOTEL 天藍、INDIA 暖橘（醫療辨識）、JULIET 工業金黃。
+ALPHA 青藍、BRAVO 橙、CHARLIE 綠、DELTA 紅、ECHO 紫、FOXTROT 金黃、GHOST 青綠、HAWKEYE 天藍、IRONSIDE 暖橘（醫療辨識）、JULIET 工業金黃。
 
 ---
 
@@ -215,7 +215,7 @@ HP ×1.20 / 命中率 ×1.15 / 視野 ×1.15 / 25% 激進化
 ### A. 角色層
 - A1. 角色背景故事（選角畫面顯示）
 - A2. 數值平衡微調（依實戰數據）
-- A3. ✓ 已實作：INDIA 戰場醫療兵（squad aura / 治療掃描 / 治療場域 / 戰場復活）+ JULIET 工程兵（爆炸 ×1.30 / 地雷 / 哨兵砲塔 / 砲擊呼叫）
+- A3. ✓ 已實作：IRONSIDE 戰場醫療兵（squad aura / 治療掃描 / 治療場域 / 戰場復活）+ JULIET 工程兵（爆炸 ×1.30 / 地雷 / 哨兵砲塔 / 砲擊呼叫）
 - A4. 被動能力擴充（特別是 ALPHA/BRAVO/ECHO/HOTEL 目前被動較少）
 
 ### B. 敵人 / BOSS

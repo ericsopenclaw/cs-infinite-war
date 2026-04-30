@@ -443,7 +443,7 @@ const CHAR_ROSTER = [
         ],
     },
     {
-        id: 'golf', name: 'GOLF', title: '影幽特工',
+        id: 'golf', name: 'GHOST', title: '影幽特工',
         desc: '全隱形滲透 ‧ 暗殺加傷 ‧ 煙霧干擾',
         hp: 260, speed: 6.2, armor: 0, grenades: 1,
         weapons: ['smg','pistol','knife'],
@@ -461,7 +461,7 @@ const CHAR_ROSTER = [
         ],
     },
     {
-        id: 'hotel', name: 'HOTEL', title: '空襲指揮官',
+        id: 'hotel', name: 'HAWKEYE', title: '空襲指揮官',
         desc: '駕駛戰機 ‧ 空中掃射 ‧ 傘兵支援',
         hp: 300, speed: 4.0, armor: 10, grenades: 2,
         weapons: ['smg','pistol','knife'],
@@ -479,7 +479,7 @@ const CHAR_ROSTER = [
         ],
     },
     {
-        id: 'india', name: 'INDIA', title: '戰場醫療兵',
+        id: 'india', name: 'IRONSIDE', title: '戰場醫療兵',
         desc: '隊友光環回血 ‧ 範圍治療場 ‧ 戰場復活',
         hp: 340, speed: 4.8, armor: 15, grenades: 1,
         weapons: ['smg','pistol','knife'],
@@ -12350,6 +12350,128 @@ function _drawCharHeadDetail(sx, hY, r, cid, c, f, vp) {
         ctx.fillStyle = '#222';
         ctx.beginPath(); ctx.arc(sx - hR*0.55, hY + hR*0.75, r*0.1, 0, Math.PI*2); ctx.fill();
 
+    } else if (cid === 'india') {
+        // ── INDIA / IRONSIDE 戰場醫療兵：醫療頭盔 + 紅十字徽章 + 頭燈 + 醫療口罩 ──
+        ctx.fillStyle = hc; ctx.strokeStyle = '#2a1a10'; ctx.lineWidth = Math.max(1, r*0.1);
+        ctx.beginPath(); ctx.arc(sx, hY, r, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+        // 護耳
+        ctx.fillStyle = hc;
+        ctx.fillRect(sx - r - r*0.18, hY - r*0.3, r*0.35, r*0.65);
+        ctx.fillRect(sx + r - r*0.15, hY - r*0.3, r*0.35, r*0.65);
+        // 額帶
+        ctx.fillStyle = '#ddd';
+        ctx.fillRect(sx - r*0.85, hY - r*0.5, r*1.7, r*0.18);
+        // 頭頂紅十字徽章（白圓底）
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(sx, hY - r*0.65, r*0.32, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = '#aa0000'; ctx.lineWidth = Math.max(0.6, r*0.06);
+        ctx.stroke();
+        // 紅十字
+        ctx.fillStyle = '#cc1122';
+        ctx.fillRect(sx - r*0.05, hY - r*0.85, r*0.10, r*0.40);
+        ctx.fillRect(sx - r*0.20, hY - r*0.70, r*0.40, r*0.10);
+        // 側頭燈（暖橘發光）
+        ctx.fillStyle = '#332220';
+        ctx.fillRect(sx + f*r*0.78, hY - r*0.18, r*0.28, r*0.18);
+        ctx.fillStyle = ac;
+        ctx.shadowColor = ac; ctx.shadowBlur = 7;
+        ctx.beginPath(); ctx.arc(sx + f*r*0.92, hY - r*0.09, r*0.07, 0, Math.PI*2); ctx.fill();
+        ctx.shadowBlur = 0;
+        // 護目鏡（暖橘）
+        ctx.globalAlpha = vp; ctx.fillStyle = vc;
+        ctx.beginPath(); ctx.ellipse(sx + f*r*0.2, hY + r*0.1, r*0.5, r*0.24, f*0.1, 0, Math.PI*2); ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = 'rgba(255,255,255,0.4)';
+        ctx.beginPath(); ctx.arc(sx + f*r*0.05, hY + r*0.02, r*0.1, 0, Math.PI*2); ctx.fill();
+        // 醫療口罩（白底，橫紋）
+        ctx.fillStyle = '#e8e8de';
+        ctx.beginPath();
+        ctx.moveTo(sx - r*0.55, hY + r*0.35);
+        ctx.lineTo(sx + r*0.55, hY + r*0.35);
+        ctx.lineTo(sx + r*0.4, hY + r*0.85);
+        ctx.lineTo(sx - r*0.4, hY + r*0.85);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#a0a098'; ctx.lineWidth = Math.max(0.5, r*0.05);
+        ctx.stroke();
+        // 口罩橫摺紋
+        ctx.strokeStyle = '#bbbbb0'; ctx.lineWidth = Math.max(0.4, r*0.04);
+        for (let mi = 1; mi <= 2; mi++) {
+            const my = hY + r*0.35 + mi * r*0.16;
+            ctx.beginPath(); ctx.moveTo(sx - r*0.5 + mi*r*0.04, my); ctx.lineTo(sx + r*0.5 - mi*r*0.04, my); ctx.stroke();
+        }
+        // 口罩繩
+        ctx.strokeStyle = '#aaa'; ctx.lineWidth = Math.max(0.4, r*0.04);
+        ctx.beginPath(); ctx.moveTo(sx - r*0.55, hY + r*0.35); ctx.lineTo(sx - r*0.95, hY + r*0.05); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(sx + r*0.55, hY + r*0.35); ctx.lineTo(sx + r*0.95, hY + r*0.05); ctx.stroke();
+
+    } else if (cid === 'juliet') {
+        // ── JULIET 工程兵：工程帽 + 帽簷 + J 標識 + 焊接護目鏡 + 防塵罩 ──
+        const jR = r * 1.05;
+        // 帽體（圓頂）
+        ctx.fillStyle = hc; ctx.strokeStyle = '#1e1808'; ctx.lineWidth = Math.max(1, r*0.1);
+        ctx.beginPath();
+        ctx.moveTo(sx - jR, hY + r*0.1);
+        ctx.quadraticCurveTo(sx, hY - r*1.15, sx + jR, hY + r*0.1);
+        ctx.lineTo(sx + jR, hY + r*0.5);
+        ctx.lineTo(sx - jR, hY + r*0.5);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // 帽頂三條紋（工業風）
+        ctx.strokeStyle = '#1e1808'; ctx.lineWidth = Math.max(0.7, r*0.07);
+        [-r*0.4, 0, r*0.4].forEach(dx => {
+            ctx.beginPath();
+            ctx.moveTo(sx + dx, hY - r*0.85);
+            ctx.lineTo(sx + dx, hY + r*0.05);
+            ctx.stroke();
+        });
+        // 帽簷（向 facing 方向延伸）
+        ctx.fillStyle = ac;
+        ctx.beginPath();
+        ctx.moveTo(sx + f*jR*0.4, hY + r*0.1);
+        ctx.lineTo(sx + f*jR*1.55, hY - r*0.02);
+        ctx.lineTo(sx + f*jR*1.55, hY + r*0.18);
+        ctx.lineTo(sx + f*jR*0.4, hY + r*0.4);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#1e1808'; ctx.lineWidth = Math.max(0.6, r*0.06);
+        ctx.stroke();
+        // 帽前 J 標識（黑底黃字）
+        ctx.fillStyle = '#1a1100';
+        ctx.fillRect(sx - r*0.20, hY - r*0.40, r*0.40, r*0.26);
+        ctx.fillStyle = ac;
+        ctx.font = `bold ${Math.max(8, r*0.42)}px Courier New`;
+        ctx.textAlign = 'center';
+        ctx.fillText('J', sx, hY - r*0.20);
+        ctx.textAlign = 'left';
+        // 焊接護目鏡（方形）
+        ctx.fillStyle = '#0a0a06'; ctx.strokeStyle = '#665522';
+        ctx.lineWidth = Math.max(0.6, r*0.07);
+        ctx.fillRect(sx - r*0.72, hY + r*0.04, r*1.44, r*0.32);
+        ctx.strokeRect(sx - r*0.72, hY + r*0.04, r*1.44, r*0.32);
+        // 護目鏡反光（黃綠玻璃）
+        ctx.globalAlpha = vp; ctx.fillStyle = vc;
+        ctx.fillRect(sx - r*0.66, hY + r*0.08, r*1.32, r*0.24);
+        ctx.globalAlpha = 1;
+        // 鏡片中央分割線
+        ctx.strokeStyle = '#332'; ctx.lineWidth = Math.max(0.6, r*0.06);
+        ctx.beginPath(); ctx.moveTo(sx, hY + r*0.04); ctx.lineTo(sx, hY + r*0.36); ctx.stroke();
+        // 高光
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.fillRect(sx - r*0.55, hY + r*0.10, r*0.3, r*0.05);
+        // 下巴防塵罩
+        ctx.fillStyle = '#3a2c1a';
+        ctx.beginPath();
+        ctx.moveTo(sx - r*0.55, hY + r*0.4);
+        ctx.lineTo(sx + r*0.55, hY + r*0.4);
+        ctx.lineTo(sx + r*0.4, hY + r*0.9);
+        ctx.lineTo(sx - r*0.4, hY + r*0.9);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#221610'; ctx.lineWidth = Math.max(0.5, r*0.05);
+        ctx.stroke();
+        // 防塵罩濾網中心圓
+        ctx.fillStyle = '#1a1008';
+        ctx.beginPath(); ctx.arc(sx, hY + r*0.65, r*0.13, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = '#665522'; ctx.lineWidth = Math.max(0.4, r*0.04);
+        ctx.stroke();
+
     } else {
         // ── 預設通用 ──
         ctx.fillStyle = hc; ctx.strokeStyle = '#2a2a2a'; ctx.lineWidth = Math.max(1, r*0.1);
@@ -12968,7 +13090,6 @@ function drawMenu() {
         const cardH       = centerCardH;  // 供下方 drum 定位使用
         const startX2     = Math.floor(CW / 2 - centerCardW / 2); // 供外部 hit-test 用
         const N           = CHAR_ROSTER.length;
-        const roleTags    = ['均衡突擊','重裝防衛','幽靈刺客','急速先鋒','爆破工兵','近戰衛士','影幽特工','空襲指揮'];
 
         // ── A. 輸入：seek（點擊觸發）優先，否則滑鼠邊緣 → 目標速度 ──
         let _isEdge = false;
@@ -13175,22 +13296,16 @@ function drawMenu() {
             ctx.fillText(ch.name, cx0, nameY);
             ctx.shadowBlur = 0;
 
-            // 稱號
-            ctx.fillStyle = isCenter ? '#7a9cb4' : '#2e4050';
-            ctx.font = `bold ${Math.round(cw * 0.062)}px Courier New`;
-            ctx.fillText(ch.title, cx0, nameY + Math.round(cw * 0.080));
-
-            // 定位標籤
-            const tagW = Math.round(cw * 0.46), tagH = Math.round(cw * 0.100);
-            const tagX = cx0 - tagW / 2, tagY = nameY + Math.round(cw * 0.115);
-            const _rI = CHAR_ROSTER.indexOf(ch);
+            // 稱號標籤（方框內顯示 ch.title — 不再多畫一行）
+            const tagW = Math.round(cw * 0.66), tagH = Math.round(cw * 0.100);
+            const tagX = cx0 - tagW / 2, tagY = nameY + Math.round(cw * 0.080);
             ctx.fillStyle = ch.accentColor + (isCenter ? '2e' : '16');
             ctx.fillRect(tagX, tagY, tagW, tagH);
             ctx.strokeStyle = ch.accentColor + (isCenter ? 'aa' : '44');
             ctx.lineWidth = 1; ctx.strokeRect(tagX, tagY, tagW, tagH);
             ctx.fillStyle = ch.accentColor + (isCenter ? 'ff' : '99');
             ctx.font = `bold ${Math.round(cw * 0.060)}px Courier New`;
-            ctx.fillText(roleTags[_rI] || '', cx0, tagY + tagH - Math.round(cw * 0.025));
+            ctx.fillText(ch.title, cx0, tagY + tagH - Math.round(cw * 0.025));
 
             // 分隔線 1
             const divY1 = y0 + Math.round(chh * 0.47);
@@ -13699,20 +13814,15 @@ function drawMenu() {
             ctx.fillText(ch.name, cx2 + cardW/2, nameY3);
             ctx.shadowBlur = 0;
 
-            // 稱號（副標題）
-            ctx.fillStyle = isSelected ? '#7a9cb4' : (isHover ? '#4a6878' : '#2e4050');
-            ctx.font = 'bold 10px Courier New';
-            ctx.fillText(ch.title, cx2 + cardW/2, nameY3 + 14);
-
-            // ── 定位角色標籤 ──
-            const rtW = 72, rtH = 17, rtX = cx2 + cardW/2 - rtW/2, rtY = nameY3 + 20;
+            // ── 稱號標籤（方框內顯示 ch.title — 不再多畫一行） ──
+            const rtW = 96, rtH = 18, rtX = cx2 + cardW/2 - rtW/2, rtY = nameY3 + 10;
             ctx.fillStyle = ch.accentColor + (isSelected ? '2e' : '16');
             ctx.fillRect(rtX, rtY, rtW, rtH);
             ctx.strokeStyle = ch.accentColor + (isSelected ? 'aa' : '44');
             ctx.lineWidth = 1; ctx.strokeRect(rtX, rtY, rtW, rtH);
             ctx.fillStyle = ch.accentColor + (isSelected ? 'ff' : '99');
-            ctx.font = 'bold 10px Courier New'; ctx.textAlign = 'center';
-            ctx.fillText(roleTags[i], cx2 + cardW/2, rtY + 12);
+            ctx.font = 'bold 11px Courier New'; ctx.textAlign = 'center';
+            ctx.fillText(ch.title, cx2 + cardW/2, rtY + 13);
 
             // ── 分隔線1 ──
             const divY1 = cardY2 + 162;

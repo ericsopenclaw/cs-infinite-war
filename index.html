@@ -1670,8 +1670,9 @@ function updateBullets(characters) {
             const actualDmg = Math.round(Math.min(dmg, ch.hp)); // 上限為剩餘HP
             ch.hp -= dmg;
             ch.lastHitTime = Date.now();
-            if (ch instanceof Player) { ch.damageTaken = (ch.damageTaken||0) + actualDmg; triggerShake(5, 200); }
-            if (b.owner instanceof Player) b.owner.damageDealt = (b.owner.damageDealt||0) + actualDmg;
+            if (ch instanceof Player || ch.isSquadAlly) ch.damageTaken = (ch.damageTaken||0) + actualDmg;
+            if (ch instanceof Player) triggerShake(5, 200);
+            if (b.owner && (b.owner instanceof Player || b.owner.isSquadAlly)) b.owner.damageDealt = (b.owner.damageDealt||0) + actualDmg;
             if (ch.hp <= 0 && zone === 'head' && b.owner) b.owner.headshotKills = (b.owner.headshotKills||0) + 1;
             // 命中音效：玩家擊中或玩家被擊中時觸發，避免敵 vs 敵的連發雜訊
             if (b.owner instanceof Player || ch instanceof Player) {
@@ -10343,18 +10344,22 @@ class Game {
                 // 使用快照 _squadRoster 確保所有原始隊友都出現（包含已死亡/淡出的）
                 // 若 _squadRoster 存在則用，否則 fallback 到當前 allyBots
                 const _members = [this.player, ...(this._squadRoster || this.allyBots || [])];
+                // 隊友的個人分數：與外層 BATTLE SCORE（line 9850）同係數，
+                // 去掉 player 專屬項目（distance/time/heli/streak/merit），讓軍階刻度一致
                 const _scoreMember = (m) => {
                     const k = m.kills || 0, d = m.deaths || 0;
                     const hs = m.headshotKills || 0;
-                    const dd = m.damageDealt || 0, dt = m.damageTaken || 0;
+                    const dd = m.damageDealt || 0;
                     const mk = m.meleeKills || 0;
-                    let s = k * 80 + hs * 40 + dd * 0.05 + mk * 50 - d * 150 - dt * 0.02;
+                    const sk = m.skillsActivated || 0;
+                    let s = k * 12 + hs * 10 + Math.floor(dd / 30) + mk * 8 + sk * 5 - d * 80;
                     return Math.max(0, Math.round(s));
                 };
                 const _scored = _members.map((m, i) => ({
                     member: m, isPlayer: i === 0,
                     charDef: m._charDef || CHAR_ROSTER[0],
-                    score: _scoreMember(m),
+                    // 玩家直接用左方 BATTLE SCORE，確保軍階與左面板一致
+                    score: i === 0 ? score : _scoreMember(m),
                     kills: m.kills || 0, deaths: m.deaths || 0,
                     hs: m.headshotKills || 0,
                     dmgD: m.damageDealt || 0, dmgT: m.damageTaken || 0,
@@ -10362,34 +10367,18 @@ class Game {
                     skills: m.skillsActivated || 0,
                     alive: !m.dead,
                 }));
+                // 預先算好 squad 總輸出 / 總承傷，給每位成員顯示百分比
+                const _totalDmgD = Math.max(1, _scored.reduce((a, sc) => a + sc.dmgD, 0));
+                const _totalDmgT = Math.max(1, _scored.reduce((a, sc) => a + sc.dmgT, 0));
                 const _maxScore = Math.max(100, ..._scored.map(s => s.score));
                 _scored.forEach(s => { s.rating = Math.min(10, (s.score / _maxScore) * 10); });
                 const _mvpIdx = _scored.reduce((best, s, i, arr) => s.score > arr[best].score ? i : best, 0);
                 const _gradeOf = (r) => r >= 9 ? 'S' : r >= 7.5 ? 'A' : r >= 5.5 ? 'B' : r >= 3.5 ? 'C' : 'D';
                 const _gradeCol = (g) => ({ S:'#ffdd00', A:'#88ff66', B:'#55aaff', C:'#aa88cc', D:'#888888' })[g];
-                // 軍階表（依個人分數計算）
-                const _RANKS_SQUAD = [
-                    { min:0,    name:'二等兵', en:'PRIVATE II',    color:'#888888' },
-                    { min:40,   name:'一等兵', en:'PRIVATE I',     color:'#aaaaaa' },
-                    { min:100,  name:'上等兵', en:'LANCE CPL',     color:'#bbbbbb' },
-                    { min:200,  name:'下士',   en:'CORPORAL',      color:'#88cc88' },
-                    { min:350,  name:'中士',   en:'SERGEANT',      color:'#55bb55' },
-                    { min:550,  name:'上士',   en:'STAFF SGT',     color:'#33aa33' },
-                    { min:800,  name:'少尉',   en:'2ND LT',        color:'#88aaff' },
-                    { min:1100, name:'中尉',   en:'1ST LT',        color:'#5588ff' },
-                    { min:1500, name:'上尉',   en:'CAPTAIN',       color:'#3366ff' },
-                    { min:2000, name:'少校',   en:'MAJOR',         color:'#ffcc44' },
-                    { min:2800, name:'中校',   en:'LT COLONEL',    color:'#ffaa22' },
-                    { min:3800, name:'上校',   en:'COLONEL',       color:'#ff8800' },
-                    { min:5000, name:'准將',   en:'BRIGADIER',     color:'#ff6600' },
-                    { min:6500, name:'少將',   en:'MAJ GEN',       color:'#ff4400' },
-                    { min:8500, name:'中將',   en:'LT GEN',        color:'#ff2200' },
-                    { min:11000,name:'上將',   en:'GENERAL',       color:'#ff0000' },
-                    { min:15000,name:'元帥',   en:'MARSHAL',       color:'#ff44ff' },
-                ];
+                // 軍階：直接沿用外層 BATTLE SCORE 的 RANKS 表（line 9857），確保左右一致
                 const _rankOf = (sc) => {
-                    let r = _RANKS_SQUAD[0];
-                    for (const rr of _RANKS_SQUAD) if (sc >= rr.min) r = rr;
+                    let r = RANKS[0];
+                    for (const rr of RANKS) if (sc >= rr.min) r = rr;
                     return r;
                 };
 
@@ -10571,11 +10560,16 @@ class Game {
                     ctx.font = 'bold 14px Courier New';
                     ctx.fillStyle = '#ff8844';
                     ctx.fillText(`${s.dmgD >= 1000 ? (s.dmgD/1000).toFixed(1)+'K' : s.dmgD}`, _colX.dmg, ry + 24);
-                    // 輸出標籤（在數字上方小字）
+                    // 輸出標籤 + 占比百分比（在數字上方小字）
+                    const _pctD = Math.round((s.dmgD / _totalDmgD) * 100);
                     ctx.font = '8px Courier New'; ctx.fillStyle = '#aa6644';
                     ctx.letterSpacing = '2px';
                     ctx.fillText('輸出', _colX.dmg, ry + 11);
                     ctx.letterSpacing = '0px';
+                    if (s.dmgD > 0) {
+                        ctx.font = 'bold 9px Courier New'; ctx.fillStyle = '#ffaa66';
+                        ctx.fillText(`${_pctD}%`, _colX.dmg + 36, ry + 11);
+                    }
                     // 輸出條
                     ctx.fillStyle = 'rgba(255,136,68,0.15)';
                     ctx.fillRect(barX, ry + 16, barW, 7);
@@ -10587,11 +10581,16 @@ class Game {
                     ctx.font = 'bold 14px Courier New';
                     ctx.fillStyle = s.dmgT > 500 ? '#ff6666' : '#88aabb';
                     ctx.fillText(`${s.dmgT >= 1000 ? (s.dmgT/1000).toFixed(1)+'K' : s.dmgT}`, _colX.dmg, ry + 52);
-                    // 承傷標籤
+                    // 承傷標籤 + 占比百分比
+                    const _pctT = Math.round((s.dmgT / _totalDmgT) * 100);
                     ctx.font = '8px Courier New'; ctx.fillStyle = '#557788';
                     ctx.letterSpacing = '2px';
                     ctx.fillText('承傷', _colX.dmg, ry + 39);
                     ctx.letterSpacing = '0px';
+                    if (s.dmgT > 0) {
+                        ctx.font = 'bold 9px Courier New'; ctx.fillStyle = '#88bbcc';
+                        ctx.fillText(`${_pctT}%`, _colX.dmg + 36, ry + 39);
+                    }
                     // 承傷條
                     ctx.fillStyle = 'rgba(100,150,180,0.15)';
                     ctx.fillRect(barX, ry + 44, barW, 7);

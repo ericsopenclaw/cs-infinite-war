@@ -12042,6 +12042,7 @@ let menuHoverStart   = false; // 出發按鈕懸停
 let menuHoverMode    = -1;    // 模式分段器 hover (0=solo, 1=squad, -1=none)
 let menuModeBtnHover = -1;    // 鎖定後中央卡的模式 drum hover（99 = drum 整體）
 let _menuModeBtnRects = null; // drawCard 鎖定時寫入：{ drum: {x,y,w,h} }
+let _menuDrumWasSpinning = false; // drum 上一幀是否在旋轉（用於觸發停頓 click）
 let menuArrowHover    = -1;   // 左右捲動箭頭 hover（0=L, 1=R, -1=none）
 let _carouselArrowRects = null; // drawMenu 寫入：{ L: rect, R: rect }
 let menuMouseX = GW / 2;
@@ -13560,12 +13561,17 @@ function drawMenu() {
             const _normX    = menuMouseX / CW;
             const _halfDead = 0.10; // 中央 ±10%（共 20%）為靜止區（剛好涵蓋新中央卡 240px 寬）
             let _tv = 0;
-            if (_normX < 0.5 - _halfDead) {
-                const t = (0.5 - _halfDead - _normX) / (0.5 - _halfDead);
-                _tv = -Math.min(1, t) * 0.14;
-            } else if (_normX > 0.5 + _halfDead) {
-                const t = (_normX - 0.5 - _halfDead) / (0.5 - _halfDead);
-                _tv = Math.min(1, t) * 0.14;
+            // Y 邊界：滑鼠須在卡片上緣（cardY2）以下才觸發捲動
+            // — 否則指向右上角的「全螢幕」「說明」按鈕也會誤觸發
+            const _inCardY = menuMouseY >= cardY2;
+            if (_inCardY) {
+                if (_normX < 0.5 - _halfDead) {
+                    const t = (0.5 - _halfDead - _normX) / (0.5 - _halfDead);
+                    _tv = -Math.min(1, t) * 0.14;
+                } else if (_normX > 0.5 + _halfDead) {
+                    const t = (_normX - 0.5 - _halfDead) / (0.5 - _halfDead);
+                    _tv = Math.min(1, t) * 0.14;
+                }
             }
             carouselTargetVel = _tv;
             carouselVelocity += (carouselTargetVel - carouselVelocity) * 0.10;
@@ -13842,39 +13848,95 @@ function drawMenu() {
 
             // ── LAYER 6：鎖定後的內嵌模式滾輪 drum（中央卡且 carouselLockT >= 0.95 才畫）──
             if (isCenter && carouselLockT >= 0.95) {
+                // 與上方技能列表保留呼吸空間：drum 高 56，距底部 10，上緣再留 22 給 header 條
                 const _drumW = cw - 16;
-                const _drumH = 64;
+                const _drumH = 56;
                 const _drumX = x0 + 8;
-                const _drumY = y0 + chh - _drumH - 8;
+                const _drumY = y0 + chh - _drumH - 14;
                 const _drumCX = _drumX + _drumW / 2;
                 const _drumCY = _drumY + _drumH / 2;
+                const _hdrY   = _drumY - 18; // 軍規分隔條 + 標題位置
                 const _modeNames  = ['單人作戰', '軍團作戰'];
-                const _modeSubs   = ['SOLO', 'SQUAD'];
+                const _modeSubs   = ['SOLO  OPS', 'SQUAD OPS'];
                 const _modeColors = ['#44ff88', '#55aaff'];
                 const _t = _modeDisplay; // 0..1 連續值（由全域阻尼動畫驅動）
                 const _onIdx = _t < 0.5 ? 0 : 1;
                 const _curColor = _modeColors[_onIdx];
                 const _hov = menuModeBtnHover === 99; // 99 = drum 整體 hover
+                const _spin = Math.abs(_modeVel) > 0.008;
 
                 ctx.save();
-                // 底色 + 圓角
-                const _r = 8;
-                ctx.fillStyle = 'rgba(2,8,16,0.92)';
+
+                // ── 軍規分隔條（drum 上方，與技能列表清楚分隔）──
+                ctx.save();
+                // 雙色細條 — 左暗右亮，中央方塊菱形
+                ctx.fillStyle = ch.accentColor + '20';
+                ctx.fillRect(_drumX, _hdrY, _drumW, 1);
+                ctx.fillStyle = ch.accentColor + '88';
+                ctx.fillRect(_drumX + _drumW * 0.05, _hdrY, _drumW * 0.30, 1);
+                ctx.fillRect(_drumX + _drumW * 0.65, _hdrY, _drumW * 0.30, 1);
+                // 中央菱形分隔點
+                ctx.save();
+                ctx.translate(_drumCX, _hdrY + 0.5);
+                ctx.rotate(Math.PI / 4);
+                ctx.fillStyle = ch.accentColor + 'cc';
+                ctx.fillRect(-2.5, -2.5, 5, 5);
+                ctx.restore();
+                // 標題文字
+                ctx.fillStyle = '#5a6e88' + (_hov ? 'ff' : 'aa');
+                ctx.font = `bold ${Math.round(cw * 0.040)}px Courier New`;
+                ctx.textAlign = 'center';
+                ctx.fillText('OPERATION  MODE  ◆  滾輪切換', _drumCX, _hdrY + 13);
+                ctx.restore();
+
+                // ── 金屬底框（drum 本體）──
+                const _r = 6;
+                // 外緣陰影
+                ctx.save();
+                ctx.shadowColor = 'rgba(0,0,0,0.7)';
+                ctx.shadowBlur = 8;
+                ctx.shadowOffsetY = 2;
+                ctx.fillStyle = 'rgba(2,6,12,0.96)';
                 ctx.beginPath(); ctx.roundRect(_drumX, _drumY, _drumW, _drumH, _r); ctx.fill();
-                // 內部漸層（圓柱感：上下暗、中央亮）
+                ctx.restore();
+                // 金屬刷紋（水平細線）
+                ctx.save();
+                ctx.beginPath(); ctx.roundRect(_drumX, _drumY, _drumW, _drumH, _r); ctx.clip();
                 const _bg = ctx.createLinearGradient(0, _drumY, 0, _drumY + _drumH);
-                _bg.addColorStop(0,    'rgba(0,0,0,0.55)');
-                _bg.addColorStop(0.5,  'rgba(40,55,80,0.25)');
-                _bg.addColorStop(1,    'rgba(0,0,0,0.55)');
+                _bg.addColorStop(0,    'rgba(60,80,110,0.35)');
+                _bg.addColorStop(0.20, 'rgba(20,30,45,0.55)');
+                _bg.addColorStop(0.50, 'rgba(40,55,80,0.20)');
+                _bg.addColorStop(0.80, 'rgba(20,30,45,0.55)');
+                _bg.addColorStop(1,    'rgba(60,80,110,0.35)');
                 ctx.fillStyle = _bg;
-                ctx.beginPath(); ctx.roundRect(_drumX, _drumY, _drumW, _drumH, _r); ctx.fill();
+                ctx.fillRect(_drumX, _drumY, _drumW, _drumH);
+                // 細微水平刷痕
+                ctx.strokeStyle = 'rgba(255,255,255,0.04)'; ctx.lineWidth = 1;
+                for (let _ly = 0; _ly < _drumH; _ly += 3) {
+                    ctx.beginPath(); ctx.moveTo(_drumX, _drumY + _ly + 0.5); ctx.lineTo(_drumX + _drumW, _drumY + _ly + 0.5); ctx.stroke();
+                }
+                ctx.restore();
 
-                // Clip 到 drum 內畫滾動文字
+                // 4 角鉚釘（軍規金屬扣件）
+                const _rivR = 2.5;
+                [[8,8],[_drumW-8,8],[8,_drumH-8],[_drumW-8,_drumH-8]].forEach(([_rx,_ry]) => {
+                    ctx.fillStyle = '#1a2230';
+                    ctx.beginPath(); ctx.arc(_drumX+_rx, _drumY+_ry, _rivR+0.5, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = '#6a7a8a';
+                    ctx.beginPath(); ctx.arc(_drumX+_rx, _drumY+_ry, _rivR, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+                    ctx.beginPath(); ctx.arc(_drumX+_rx-0.6, _drumY+_ry-0.6, _rivR*0.45, 0, Math.PI*2); ctx.fill();
+                });
+
+                // ── 滾動文字區（clip 到內框）──
                 ctx.save();
-                ctx.beginPath(); ctx.roundRect(_drumX + 1, _drumY + 1, _drumW - 2, _drumH - 2, _r - 1); ctx.clip();
+                const _innerInset = 18; // 留給左右指示器空間
+                ctx.beginPath();
+                ctx.roundRect(_drumX + _innerInset, _drumY + 4, _drumW - _innerInset*2, _drumH - 8, _r - 2);
+                ctx.clip();
                 const _slide = _drumH * 0.85;
-                const _off0 = -_t * _slide;            // mode 0 偏移：0 → -slide
-                const _off1 = (1 - _t) * _slide;       // mode 1 偏移：+slide → 0
+                const _off0 = -_t * _slide;
+                const _off1 = (1 - _t) * _slide;
                 const _drawMode = (idx, dy, alpha) => {
                     if (alpha < 0.02) return;
                     const _c = _modeColors[idx];
@@ -13884,50 +13946,87 @@ function drawMenu() {
                     // 主名稱
                     ctx.fillStyle = '#fff';
                     ctx.shadowColor = _c;
-                    ctx.shadowBlur = 10 * alpha;
-                    ctx.font = `bold ${Math.round(cw * 0.085)}px Courier New`;
-                    ctx.fillText(_modeNames[idx], _drumCX, _drumCY + dy + 2);
+                    ctx.shadowBlur = 12 * alpha;
+                    ctx.font = `bold ${Math.round(cw * 0.080)}px Courier New`;
+                    ctx.fillText(_modeNames[idx], _drumCX, _drumCY + dy);
                     ctx.shadowBlur = 0;
-                    // 副標
+                    // 副標 — 軍規 ID 樣式
                     ctx.fillStyle = _c + 'cc';
-                    ctx.font = `bold ${Math.round(cw * 0.045)}px Courier New`;
-                    ctx.fillText(_modeSubs[idx], _drumCX, _drumCY + dy + 18);
+                    ctx.font = `bold ${Math.round(cw * 0.040)}px Courier New`;
+                    ctx.fillText('▷  ' + _modeSubs[idx] + '  ◁', _drumCX, _drumCY + dy + 16);
                     ctx.restore();
                 };
                 _drawMode(0, _off0, Math.max(0, 1 - _t));
                 _drawMode(1, _off1, Math.max(0, _t));
-                ctx.restore(); // end clip
-
-                // 上下指示三角（▲▼ 提示滾輪可切換；切換中放大）
-                const _spin = Math.abs(_modeVel) > 0.008;
-                const _aA = _spin ? 0.95 : (0.45 + Math.sin(menuFrame * 0.12) * 0.25);
-                ctx.save();
-                ctx.globalAlpha = _aA;
-                ctx.fillStyle = _spin ? _curColor : '#88aacc';
-                ctx.shadowColor = _spin ? _curColor : 'rgba(0,0,0,0.5)';
-                ctx.shadowBlur = _spin ? 8 : 0;
-                ctx.font = `bold ${Math.round(cw * 0.045)}px Courier New`;
-                ctx.textAlign = 'center';
-                ctx.fillText('▲', _drumCX, _drumY + 10);
-                ctx.fillText('▼', _drumCX, _drumY + _drumH - 3);
                 ctx.restore();
 
-                // 外框 + 發光（hover 時更亮）
+                // ── 軍規旋轉指標（左右 chevron 流動 — 朝向 active mode 的方向）──
+                // 滾動時 chevron 強烈閃爍且加速；停下時穩定亮點
+                const _chevPhase = (menuFrame * (_spin ? 0.30 : 0.10)) % 1;
+                const _drawChev = (px, dir) => {
+                    for (let ci = 0; ci < 3; ci++) {
+                        const _phase = ((_chevPhase + ci * 0.33) % 1);
+                        const _a = (1 - _phase) * (_spin ? 0.95 : 0.55);
+                        const _x = px + dir * (ci - 1) * 4;
+                        ctx.save();
+                        ctx.globalAlpha = _a;
+                        ctx.strokeStyle = _curColor;
+                        ctx.lineWidth = 1.6;
+                        ctx.lineCap = 'round';
+                        ctx.beginPath();
+                        ctx.moveTo(_x - dir * 3, _drumCY - 4);
+                        ctx.lineTo(_x + dir * 3, _drumCY);
+                        ctx.lineTo(_x - dir * 3, _drumCY + 4);
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+                };
+                _drawChev(_drumX + 11, +1);   // 左側 chevron 朝右
+                _drawChev(_drumX + _drumW - 11, -1); // 右側 chevron 朝左
+
+                // ── STATUS LED（左下角，呼吸）──
+                const _ledPulse = 0.55 + Math.sin(menuFrame * 0.15) * 0.45;
+                ctx.save();
+                ctx.fillStyle = _curColor;
+                ctx.shadowColor = _curColor; ctx.shadowBlur = 6 * _ledPulse;
+                ctx.beginPath(); ctx.arc(_drumX + 22, _drumY + _drumH - 8, 2.5, 0, Math.PI*2); ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#5a6e88';
+                ctx.font = `bold ${Math.round(cw * 0.030)}px Courier New`;
+                ctx.textAlign = 'left';
+                ctx.fillText('LIVE', _drumX + 28, _drumY + _drumH - 5);
+                ctx.restore();
+
+                // 右下角 — 模式編號 (M01/M02)
+                ctx.save();
+                ctx.fillStyle = '#5a6e88';
+                ctx.font = `bold ${Math.round(cw * 0.030)}px Courier New`;
+                ctx.textAlign = 'right';
+                ctx.fillText(_onIdx === 0 ? 'M-01' : 'M-02', _drumX + _drumW - 22, _drumY + _drumH - 5);
+                // 編號旁裝飾刻度
+                ctx.strokeStyle = _curColor + '55'; ctx.lineWidth = 1;
+                for (let _t2 = 0; _t2 < 3; _t2++) {
+                    ctx.beginPath();
+                    ctx.moveTo(_drumX + _drumW - 18 + _t2*2, _drumY + _drumH - 7);
+                    ctx.lineTo(_drumX + _drumW - 18 + _t2*2, _drumY + _drumH - 4);
+                    ctx.stroke();
+                }
+                ctx.restore();
+
+                // ── 外框 + 發光（hover/旋轉時更亮）──
                 ctx.save();
                 ctx.shadowColor = _curColor;
-                ctx.shadowBlur = _hov ? 14 : 6 + Math.sin(menuFrame * 0.10) * 2;
+                ctx.shadowBlur = _hov ? 16 : (_spin ? 14 : 6 + Math.sin(menuFrame * 0.10) * 2);
                 ctx.strokeStyle = _curColor + (_hov ? 'ff' : 'cc');
-                ctx.lineWidth = _hov ? 2.2 : 1.6;
+                ctx.lineWidth = _hov ? 2.4 : 1.8;
                 ctx.beginPath(); ctx.roundRect(_drumX + 0.5, _drumY + 0.5, _drumW - 1, _drumH - 1, _r); ctx.stroke();
                 ctx.restore();
 
-                // 提示「滾輪切換 / 點擊出發」（drum 上方一行小字）
-                ctx.save();
-                ctx.fillStyle = '#5a6e88' + (_hov ? 'ff' : 'aa');
-                ctx.font = `${Math.round(cw * 0.038)}px Courier New`;
-                ctx.textAlign = 'center';
-                ctx.fillText('滾輪切換  ◆  點擊出發', _drumCX, _drumY - 4);
-                ctx.restore();
+                // ── 阻尼停頓音效：剛從 spin 停下時觸發一次 ──
+                if (_menuDrumWasSpinning && !_spin) {
+                    if (audioEnabled && typeof SFX !== 'undefined' && SFX.modeClick) SFX.modeClick();
+                }
+                _menuDrumWasSpinning = _spin;
 
                 ctx.restore();
 
@@ -14506,36 +14605,39 @@ function drawMenu() {
 
 
     } else if (menuState === 'instructions') {
-        ctx.fillStyle = 'rgba(0,0,0,0.65)';
-        ctx.fillRect(GW / 2 - 320, 230, 640, 460);
+        ctx.fillStyle = 'rgba(0,0,0,0.72)';
+        ctx.fillRect(GW / 2 - 320, 220, 640, 470);
         ctx.strokeStyle = '#334';
         ctx.lineWidth = 2;
-        ctx.strokeRect(GW / 2 - 320, 230, 640, 460);
+        ctx.strokeRect(GW / 2 - 320, 220, 640, 470);
 
         ctx.fillStyle = '#aaddff';
         ctx.font = 'bold 20px Courier New';
         ctx.textAlign = 'center';
-        ctx.fillText('CONTROLS', GW / 2, 257);
+        ctx.fillText('CONTROLS  ‧  按鍵操作', GW / 2, 247);
 
+        // 按鍵清單（與 keydown handler 行 5708-5742 完全對齊）
         const lines = [
-            ['A / D  /  ← →',     '左右移動'],
-            ['Space / ↑',          '跳躍（二段跳）'],
-            ['S（按住）',          '🛡 盾牌（格擋正面子彈）'],
-            ['左鍵（按住）',        '射擊'],
-            ['右鍵',               '狙擊鏡開鏡 / 蓄力斬擊（依角色）'],
-            ['R',                  '換彈'],
-            ['F',                  '💣 投擲手榴彈（往準心拋）'],
-            ['Q / W / E',          '⚡ 角色技能 1 / 2 / 3（每角不同）'],
-            ['G',                  '🔫 瞭望台架槍模式（站上頂台）'],
-            ['1–5 / 滾輪',         '切換武器'],
-            ['ESC',                '⏸ 暫停 / 繼續'],
-            ['Shift（按住）',      '⭐ 開啟軍火商店'],
-            ['Tab',                '⛶ 全螢幕切換'],
-            ['軍團 1 / 2 / 3 / 4', '👥 隊伍指令：跟隨 / 防禦 / 集火 / 衝鋒'],
+            ['A / D  /  ← →',       '左右移動'],
+            ['Space / ↑',            '跳躍（連按二段跳）'],
+            ['S（按住）',             '盾牌：正面格擋子彈、移速降低'],
+            ['滑鼠左鍵（按住）',      '射擊；CHARLIE E 已啟動時用左鍵蓄力'],
+            ['滑鼠右鍵',              '彈藥補給（消耗軍功補滿當前武器）'],
+            ['滑鼠右鍵（按住）',      'FOXTROT 持刀蓄力斬擊（鬆開揮砍）'],
+            ['R',                    '換彈'],
+            ['F',                    '投擲手榴彈（朝準心方向）'],
+            ['Q / W / E',            '角色技能 1 / 2 / 3（每角不同）'],
+            ['G（瞭望台頂）',         '架槍模式：固定砲塔射擊'],
+            ['1 / 2 / 3 / 4 / 5',    '切換武器（單人模式）'],
+            ['滾輪',                 '切換武器；主選單切換 SOLO / SQUAD'],
+            ['Shift（按住）',         '開啟軍火商店（遊戲中）'],
+            ['ESC',                  '暫停 / 繼續；結算返回主選單'],
+            ['Tab',                  '全螢幕切換'],
+            ['軍團模式 1 / 2 / 3 / 4', '隊伍指令：跟隨 / 防禦 / 集火 / 衝鋒'],
         ];
         ctx.font = '13px Courier New';
         lines.forEach((l, i) => {
-            const y = 268 + i * 24;
+            const y = 270 + i * 22;
             ctx.textAlign = 'right';
             ctx.fillStyle = '#88ccff';
             ctx.fillText(l[0], GW / 2 - 14, y);
@@ -14544,29 +14646,15 @@ function drawMenu() {
             ctx.fillText(l[1], GW / 2 + 14, y);
         });
 
-        // 模式說明
-        const tipY = 268 + lines.length * 24 + 16;
-        ctx.fillStyle = 'rgba(255,170,68,0.15)';
-        ctx.fillRect(GW / 2 - 320, tipY - 16, 640, 70);
-        ctx.fillStyle = '#ffaa44';
-        ctx.font = 'bold 12px Courier New';
-        ctx.textAlign = 'center';
-        ctx.fillText('【單人模式】向右前進 → 敵人越來越強 → 3KM 後直升機來襲 → 撐越久越好', GW / 2, tipY);
-        ctx.fillStyle = '#88aaff';
-        ctx.fillText('【軍團模式】4 名隊友自動跟隨；1/2/3/4 下指令；INDIA 補血、JULIET 工程裝備', GW / 2, tipY + 18);
-        ctx.fillStyle = '#668899';
-        ctx.font = '11px Courier New';
-        ctx.fillText('AWP 爆頭擊落直升機 ‧ 盾牌防掃射 ‧ 補給箱回血回護甲', GW / 2, tipY + 38);
-
         // 返回
-        const backY = tipY + 70;
+        const backY = 270 + lines.length * 22 + 20;
         ctx.fillStyle = 'rgba(20,40,60,0.9)';
         ctx.fillRect(GW / 2 - 80, backY, 160, 36);
         ctx.strokeStyle = '#336';
         ctx.lineWidth = 1;
         ctx.strokeRect(GW / 2 - 80, backY, 160, 36);
         ctx.fillStyle = '#88aacc';
-        ctx.font = '15px Courier New';
+        ctx.font = '15px Courier New'; ctx.textAlign = 'center';
         ctx.fillText('← BACK', GW / 2, backY + 24);
 
     }
@@ -14577,7 +14665,7 @@ function drawMenu() {
     ctx.beginPath(); ctx.moveTo(CW*0.1, CH-40); ctx.lineTo(CW*0.9, CH-40); ctx.stroke();
     // 快捷鍵提示
     ctx.textAlign = 'center'; ctx.font = '11px Courier New'; ctx.fillStyle = '#2a4a5a';
-    ctx.fillText('Tab 全螢幕  ·  ESC 暫停  ·  滾輪/1-5 切換武器  ·  C 手榴彈  ·  Shift 商店', CW/2, CH-22);
+    ctx.fillText('Tab 全螢幕  ·  ESC 暫停  ·  滾輪/1-5 切換武器  ·  F 手榴彈  ·  Shift 商店', CW/2, CH-22);
     // 版本
     ctx.textAlign = 'left'; ctx.fillStyle = '#1a2a3a'; ctx.font = '10px Courier New';
     ctx.fillText('v1.0 | HTML5 Canvas', 10, CH - 8);
@@ -14789,8 +14877,8 @@ canvas.addEventListener('click', e => {
                 menuState = 'instructions';
             }
         } else if (menuState === 'instructions') {
-            // 配合 instructions 渲染：lines.length=14, start 268, row 24, tipY 620, backY tipY+70
-            const backY = 268 + 14 * 24 + 16 + 70;
+            // 配合 instructions 渲染：lines.length=16, start 270, row 22, backY 270+16*22+20 = 642
+            const backY = 270 + 16 * 22 + 20;
             if (mx >= cxM - 80 && mx <= cxM + 80 && my >= backY && my <= backY + 36) {
                 menuState = 'main';
             }

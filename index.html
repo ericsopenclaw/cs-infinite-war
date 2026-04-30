@@ -478,6 +478,42 @@ const CHAR_ROSTER = [
             { key:'e', icon:'🪂', label:'E 傘兵支援', desc:'空降友軍支援12秒',          color:'#88ccff', cost:50, duration:0     },
         ],
     },
+    {
+        id: 'india', name: 'INDIA', title: '戰場醫療兵',
+        desc: '隊友光環回血 ‧ 範圍治療場 ‧ 戰場復活',
+        hp: 340, speed: 4.8, armor: 15, grenades: 1,
+        weapons: ['smg','pistol','knife'],
+        mag:     { smg:30, pistol:12, knife:Infinity },
+        reserve: { smg:90, pistol:60, knife:Infinity },
+        visorColor:'#ff8844', helmetColor:'#1c1208', bodyColor:'#28201c', accentColor:'#ffaa66', beltColor:'#181208',
+        stats: { hp:6, speed:5, firepower:5, mobility:6 },
+        unlockAllSkills: false, skillEnergyMult: 1.0,
+        passivePistolBonus: 1.0,
+        passiveSquadAura: 0.5,           // 軍團模式 200px 內隊友每秒 +0.5 hp
+        skills: [
+            { key:'q', icon:'✚', label:'Q 治療掃描', desc:'治療射線給最近隊友/自己 +90 HP',          color:'#88ff88', cost:30, duration:0    },
+            { key:'w', icon:'❤', label:'W 治療場域', desc:'5秒治療場：每0.5s +20 HP（己方）',         color:'#44ff44', cost:45, duration:5000 },
+            { key:'e', icon:'⚕', label:'E 戰場復活', desc:'復活最近KIA隊友(50%HP)，自療滿+3秒無敵', color:'#ffdd44', cost:65, duration:0    },
+        ],
+    },
+    {
+        id: 'juliet', name: 'JULIET', title: '工程兵',
+        desc: '爆炸傷害+30% ‧ 地雷哨砲 ‧ 砲擊呼叫',
+        hp: 330, speed: 4.5, armor: 25, grenades: 2,
+        weapons: ['ak47','shotgun','pistol','knife'],
+        mag:     { ak47:30, shotgun:8, pistol:12, knife:Infinity },
+        reserve: { ak47:90, shotgun:64, pistol:60, knife:Infinity },
+        visorColor:'#ffcc22', helmetColor:'#1e1808', bodyColor:'#241e12', accentColor:'#ffdd44', beltColor:'#181208',
+        stats: { hp:5, speed:4, firepower:8, mobility:4 },
+        unlockAllSkills: false, skillEnergyMult: 0.95,
+        passivePistolBonus: 1.0,
+        passiveExplosiveBoost: 1.30,     // 爆炸物（手榴彈/地雷/砲擊）傷害 ×1.30
+        skills: [
+            { key:'q', icon:'⛏', label:'Q 地雷部署', desc:'前方放置感應地雷(80px觸發/200傷害)',     color:'#ffaa44', cost:30, duration:0    },
+            { key:'w', icon:'⚙', label:'W 哨兵砲塔', desc:'部署8秒自動砲塔(350px範圍/25傷)',        color:'#ffcc44', cost:45, duration:8000 },
+            { key:'e', icon:'☢', label:'E 砲擊呼叫', desc:'前方降下5枚火炮(各120傷害+爆風)',         color:'#ff6622', cost:65, duration:0    },
+        ],
+    },
 ];
 
 // ============================================================
@@ -2003,6 +2039,198 @@ const floatingTexts = [];
 // ── ECHO 地雷 & DELTA 時間壓縮 ──
 const mines = []; // { x, y, armTimer, armed, owner }
 const airBombs = []; // HOTEL { x, y, vy, owner, damage, radius, active }
+// JULIET 工程兵實體
+const landmines     = []; // { x, y, owner, life, armed, armTime, triggerR, blastR, blastDmg }
+const sentryTurrets = []; // { x, y, owner, life, fireCD, range, lastAng }
+// INDIA 醫療兵治療場
+const healZones     = []; // { x, y, owner, life, pulseT, radius, healPerPulse }
+
+function updateLandmines(dt, characters) {
+    for (let i = landmines.length - 1; i >= 0; i--) {
+        const m = landmines[i];
+        m.life -= dt;
+        if (m.life <= 0) { landmines.splice(i, 1); continue; }
+        if (!m.armed) {
+            m.armTime -= dt;
+            if (m.armTime <= 0) m.armed = true;
+            continue;
+        }
+        for (const ch of characters) {
+            if (ch.dead || ch === m.owner) continue;
+            if (m.owner && ch.team === m.owner.team) continue;
+            const d = Math.hypot(ch.x - m.x, ch.y - m.y);
+            if (d < m.triggerR) {
+                explodeLandmine(m, characters);
+                landmines.splice(i, 1);
+                break;
+            }
+        }
+    }
+}
+function explodeLandmine(m, characters) {
+    if (typeof SFX !== 'undefined' && SFX.explosion) SFX.explosion();
+    spawnParticles(m.x, m.y - 5, 26, { color:'#ff6622', speed:9, decay:0.04, size:5 });
+    spawnParticles(m.x, m.y - 5, 14, { color:'#ffcc00', speed:5, decay:0.05, size:3 });
+    triggerShake(7, 280);
+    let boost = 1;
+    if (m.owner && m.owner._charDef && m.owner._charDef.passiveExplosiveBoost) boost = m.owner._charDef.passiveExplosiveBoost;
+    for (const ch of characters) {
+        if (ch.dead || ch === m.owner) continue;
+        if (m.owner && ch.team === m.owner.team) continue;
+        const d = Math.hypot(ch.x - m.x, ch.y - m.y);
+        if (d < m.blastR) {
+            const dmg = Math.round(m.blastDmg * boost * Math.max(0.45, 1 - d / m.blastR * 0.55));
+            ch.hp -= dmg;
+            if (m.owner && m.owner.damageDealt !== undefined) m.owner.damageDealt += dmg;
+            floatingTexts.push({ x: ch.x, y: ch.y - 40, text: `💥 ${dmg}`, life: 0.9, color: '#ff8844' });
+            if (ch.hp <= 0 && !ch.dead) ch.die(m.owner);
+        }
+    }
+}
+function drawLandmines(cam) {
+    landmines.forEach(m => {
+        const x = m.x - cam.x, y = m.y - cam.y;
+        ctx.fillStyle = m.armed ? '#665533' : '#333';
+        ctx.fillRect(x - 9, y - 4, 18, 6);
+        ctx.fillStyle = m.armed ? '#998855' : '#555';
+        ctx.fillRect(x - 9, y - 5, 18, 1);
+        ctx.fillStyle = '#222';
+        ctx.fillRect(x - 8, y - 8, 1, 3);
+        ctx.fillRect(x - 4, y - 9, 1, 4);
+        ctx.fillRect(x + 3, y - 9, 1, 4);
+        ctx.fillRect(x + 7, y - 8, 1, 3);
+        if (m.armed && Math.floor(Date.now() / 250) % 2 === 0) {
+            ctx.fillStyle = '#ff2200';
+            ctx.shadowColor = '#ff4400'; ctx.shadowBlur = 8;
+            ctx.fillRect(x - 1, y - 5, 2, 2);
+            ctx.shadowBlur = 0;
+        }
+    });
+}
+
+function updateSentryTurrets(dt, characters) {
+    for (let i = sentryTurrets.length - 1; i >= 0; i--) {
+        const t = sentryTurrets[i];
+        t.life -= dt;
+        if (t.life <= 0) {
+            spawnParticles(t.x, t.y - 5, 12, { color:'#888', speed:3, decay:0.06, size:2 });
+            sentryTurrets.splice(i, 1);
+            continue;
+        }
+        t.fireCD -= dt;
+        if (t.fireCD <= 0) {
+            let best = null, bd = t.range;
+            for (const ch of characters) {
+                if (ch.dead) continue;
+                if (t.owner && ch.team === t.owner.team) continue;
+                const d = Math.hypot(ch.x - t.x, ch.y - t.y);
+                if (d < bd) { bd = d; best = ch; }
+            }
+            if (best) {
+                const baseY = t.y - 14;
+                const ang = Math.atan2((best.y - 30) - baseY, best.x - t.x);
+                t.lastAng = ang;
+                const muzzleX = t.x + Math.cos(ang) * 16;
+                const muzzleY = baseY + Math.sin(ang) * 16;
+                if (typeof bullets !== 'undefined') {
+                    bullets.push({
+                        x: muzzleX, y: muzzleY,
+                        vx: Math.cos(ang) * 18, vy: Math.sin(ang) * 18,
+                        damage: 25, owner: t.owner,
+                        team: t.owner ? t.owner.team : 'ct',
+                        life: 600, color: '#ffcc44', size: 2.5,
+                    });
+                }
+                t.fireCD = 200;
+                spawnParticles(muzzleX, muzzleY, 3, { color:'#ffcc44', speed:2, decay:0.12, size:1.5 });
+            } else {
+                t.fireCD = 100;
+            }
+        }
+    }
+}
+function drawSentryTurrets(cam) {
+    sentryTurrets.forEach(t => {
+        const x = t.x - cam.x, y = t.y - cam.y;
+        // 底座
+        ctx.fillStyle = '#444433';
+        ctx.fillRect(x - 13, y - 3, 26, 5);
+        ctx.fillStyle = '#776644';
+        ctx.fillRect(x - 13, y - 4, 26, 1);
+        // 立柱
+        ctx.fillStyle = '#888844';
+        ctx.fillRect(x - 4, y - 14, 8, 11);
+        // 砲塔頭
+        ctx.fillStyle = '#aa9944';
+        ctx.fillRect(x - 7, y - 19, 14, 7);
+        ctx.fillStyle = '#665522';
+        ctx.fillRect(x - 7, y - 19, 14, 1);
+        // 砲管（轉向最近敵人）
+        const ang = t.lastAng || 0;
+        ctx.save();
+        ctx.translate(x, y - 14);
+        ctx.rotate(ang);
+        ctx.fillStyle = '#222';
+        ctx.fillRect(0, -2, 18, 4);
+        ctx.fillStyle = '#555';
+        ctx.fillRect(15, -3, 3, 6);
+        ctx.restore();
+        // 生命條
+        const lifePct = Math.max(0, t.life / 8000);
+        ctx.fillStyle = 'rgba(0,0,0,0.7)';
+        ctx.fillRect(x - 14, y - 26, 28, 3);
+        ctx.fillStyle = lifePct > 0.4 ? '#44ff66' : (lifePct > 0.2 ? '#ffcc44' : '#ff6644');
+        ctx.fillRect(x - 14, y - 26, 28 * lifePct, 3);
+    });
+}
+
+function updateHealZones(dt, allies, player) {
+    const candidates = [player, ...((allies || []).filter(a => !a.dead))];
+    for (let i = healZones.length - 1; i >= 0; i--) {
+        const z = healZones[i];
+        z.life -= dt;
+        z.pulseT -= dt;
+        if (z.pulseT <= 0) {
+            z.pulseT = 500;
+            for (const c of candidates) {
+                if (!c || c.dead) continue;
+                const d = Math.hypot(c.x - z.x, c.y - z.y);
+                if (d < z.radius) {
+                    const cMax = c.hpMax || c._maxHp || 320;
+                    if (c.hp < cMax) {
+                        const heal = z.healPerPulse;
+                        c.hp = Math.min(cMax, c.hp + heal);
+                        floatingTexts.push({ x: c.x, y: c.y - 50, text: `+${heal}`, life: 0.6, color: '#88ff88' });
+                    }
+                }
+            }
+            spawnParticles(z.x, z.y - 5, 8, { color:'#88ff88', speed:2, decay:0.05, size:2.5 });
+        }
+        if (z.life <= 0) healZones.splice(i, 1);
+    }
+}
+function drawHealZones(cam) {
+    healZones.forEach(z => {
+        const x = z.x - cam.x, y = z.y - cam.y;
+        const lifePct = Math.max(0, z.life / 5000);
+        const pulse = 0.7 + 0.3 * Math.sin(Date.now() * 0.008);
+        ctx.save();
+        // 外圈
+        ctx.globalAlpha = 0.18 * lifePct * pulse;
+        ctx.fillStyle = '#88ff88';
+        ctx.beginPath(); ctx.arc(x, y, z.radius, 0, Math.PI * 2); ctx.fill();
+        // 內圈
+        ctx.globalAlpha = 0.32 * lifePct;
+        ctx.strokeStyle = '#aaffaa'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x, y, z.radius * pulse, 0, Math.PI * 2); ctx.stroke();
+        // 中央十字
+        ctx.globalAlpha = 0.85 * lifePct;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x - 2, y - 9, 4, 18);
+        ctx.fillRect(x - 9, y - 2, 18, 4);
+        ctx.restore();
+    });
+}
 let   globalTimeScale = 1.0; // DELTA W 技能：壓縮時間倍率
 function updateFloatingTexts() {
     for (let i = floatingTexts.length - 1; i >= 0; i--) {
@@ -2127,8 +2355,9 @@ function updateGrenades(characters) {
                 const dy = ch.y - g.y;
                 const distRatio = Math.sqrt((dx / BLAST_X) ** 2 + (dy / BLAST_Y) ** 2);
                 if (distRatio < 1) {
-                    // 中心全傷，邊緣半傷
-                    const dmg = GRENADE_DAMAGE * Math.max(0.5, 1 - distRatio * 0.5);
+                    // 中心全傷，邊緣半傷；JULIET 被動：爆炸傷害 ×passiveExplosiveBoost
+                    const _expBoost = (g.owner && g.owner._charDef && g.owner._charDef.passiveExplosiveBoost) || 1;
+                    const dmg = GRENADE_DAMAGE * _expBoost * Math.max(0.5, 1 - distRatio * 0.5);
                     ch.hp -= dmg;
                     // 受傷特效
                     spawnParticles(ch.x, ch.y - 30, 10, { color:'#ff6600', speed:7, decay:0.06, size:3, gravity:0.1, upBias:1 });
@@ -4548,6 +4777,115 @@ class Player extends Character {
                     spawnParticles(this.x, this.y-150, 20, { color:'#88ccff', speed:5, decay:0.04, size:3 });
                     floatingTexts.push({ x:this.x, y:this.y-120, text:'🪂 傘兵已空降！', life:2.0, color:'#88ccff', big:true });
                 }
+            }
+        }
+
+        else if (cid === 'india') {
+            if (key === 'q') {
+                // 治療掃描：對最近的友軍/自己施加 +90 HP
+                let bestTgt = this; let bd = Infinity;
+                if (game && game.allyBots) {
+                    for (const a of game.allyBots) {
+                        if (a.dead) continue;
+                        const aMax = a._maxHp || 320;
+                        if (a.hp >= aMax) continue;
+                        const d = Math.hypot(a.x - this.x, a.y - this.y);
+                        if (d < 480 && d < bd) { bd = d; bestTgt = a; }
+                    }
+                }
+                const tMax = bestTgt._maxHp || bestTgt.hpMax || 340;
+                const before = bestTgt.hp;
+                bestTgt.hp = Math.min(tMax, bestTgt.hp + 90);
+                const got = Math.ceil(bestTgt.hp - before);
+                // 治療射線視覺
+                spawnParticles(this.x, this.y - 30, 8, { color:'#88ff88', speed:3, decay:0.06, size:2.5 });
+                spawnParticles(bestTgt.x, bestTgt.y - 30, 14, { color:'#aaffaa', speed:4, decay:0.05, size:3 });
+                if (bestTgt !== this) {
+                    // 在連線中段放閃光
+                    spawnParticles((this.x + bestTgt.x)/2, (this.y + bestTgt.y)/2 - 30, 10, { color:'#ffffff', speed:2, decay:0.1, size:2 });
+                }
+                floatingTexts.push({ x: bestTgt.x, y: bestTgt.y - 70, text: `✚ +${got} HP`, life: 1.4, color: '#88ff88', big: true });
+                if (typeof SFX !== 'undefined' && SFX.heal) SFX.heal();
+            }
+            if (key === 'w') {
+                // 治療場域：在腳下放置治療場 5 秒
+                healZones.push({
+                    x: this.x, y: this.y - 5,
+                    owner: this, life: duration || 5000, pulseT: 0,
+                    radius: 180, healPerPulse: 20,
+                });
+                spawnParticles(this.x, this.y - 5, 26, { color:'#88ff88', speed:5, decay:0.04, size:3.5 });
+                floatingTexts.push({ x: this.x, y: this.y - 80, text: '❤ 治療場域展開', life: 1.6, color: '#88ff88', big: true });
+            }
+            if (key === 'e') {
+                // 戰場復活：自療滿 + 3 秒無敵 + 復活最近 KIA 隊友
+                this.hp = this._maxHp || 340;
+                this.invincible = true;
+                this.invincibleTimer = 3000;
+                spawnParticles(this.x, this.y - 30, 32, { color:'#ffdd44', speed:6, decay:0.04, size:4 });
+                triggerShake(5, 280);
+                floatingTexts.push({ x: this.x, y: this.y - 90, text: '⚕ 戰場復活', life: 2.0, color: '#ffdd44', big: true });
+                if (game && game.allyBots) {
+                    let kiaTgt = null, kbd = Infinity;
+                    for (const a of game.allyBots) {
+                        if (!a.dead) continue;
+                        const d = Math.hypot(a.x - this.x, a.y - this.y);
+                        if (d < kbd) { kbd = d; kiaTgt = a; }
+                    }
+                    if (kiaTgt) {
+                        kiaTgt.dead = false;
+                        kiaTgt.dyingPhase = 0;
+                        kiaTgt.deathFade = 1;
+                        kiaTgt.hp = Math.round((kiaTgt._maxHp || 320) * 0.5);
+                        kiaTgt.lastHitTime = 0;
+                        kiaTgt.x = this.x + (Math.random() < 0.5 ? -50 : 50);
+                        kiaTgt.y = this.y - 5;
+                        spawnParticles(kiaTgt.x, kiaTgt.y - 30, 24, { color:'#ffdd44', speed:7, decay:0.04, size:4 });
+                        floatingTexts.push({ x: kiaTgt.x, y: kiaTgt.y - 90, text: '⚕ 復活！', life: 1.8, color: '#ffdd44', big: true });
+                    }
+                }
+                if (typeof SFX !== 'undefined' && SFX.heal) SFX.heal();
+            }
+        }
+
+        else if (cid === 'juliet') {
+            if (key === 'q') {
+                // 地雷部署：前方 130px 放置感應地雷
+                const dir = this.facing || 1;
+                landmines.push({
+                    x: this.x + dir * 130, y: GROUND_Y - 8,
+                    owner: this, life: 25000,
+                    armed: false, armTime: 600,
+                    triggerR: 80, blastR: 130, blastDmg: 200,
+                });
+                spawnParticles(this.x + dir * 130, GROUND_Y - 8, 8, { color:'#ffaa44', speed:2, decay:0.08, size:2 });
+                floatingTexts.push({ x: this.x, y: this.y - 70, text: '⛏ 地雷部署', life: 1.2, color: '#ffaa44' });
+            }
+            if (key === 'w') {
+                // 哨兵砲塔：當下位置部署
+                sentryTurrets.push({
+                    x: this.x, y: GROUND_Y - 5,
+                    owner: this, life: duration || 8000,
+                    fireCD: 300, range: 350, lastAng: 0,
+                });
+                spawnParticles(this.x, this.y - 30, 14, { color:'#ffcc44', speed:4, decay:0.05, size:3 });
+                floatingTexts.push({ x: this.x, y: this.y - 80, text: '⚙ 砲塔啟動', life: 1.6, color: '#ffcc44', big: true });
+                triggerShake(3, 150);
+            }
+            if (key === 'e') {
+                // 砲擊呼叫：前方 5 枚火炮
+                if (typeof airBombs === 'undefined') window.airBombs = [];
+                const dir = this.facing || 1;
+                for (let bi = 0; bi < 5; bi++) {
+                    airBombs.push({
+                        x: this.x + dir * (140 + bi * 100),
+                        y: this.y - 360 - bi * 30, vy: 0,
+                        owner: this, damage: 120, radius: 90, active: true,
+                    });
+                }
+                floatingTexts.push({ x: this.x, y: this.y - 100, text: '☢ 砲擊呼叫！', life: 2.0, color: '#ff6622', big: true });
+                triggerShake(5, 250);
+                if (typeof SFX !== 'undefined' && SFX.explosion) SFX.explosion();
             }
         }
     }
@@ -9053,6 +9391,49 @@ class Game {
                             floatingTexts.push({ x:ally.x, y:ally.y-70, text:'💣 空襲！', life:1.5, color:'#ff8844' });
                             ally._allyAbilityCD = 25000;
                         }
+                    } else if (cid === 'india') {
+                        // INDIA：低血友軍/自己治療
+                        let healTgt = null, hbd = 480;
+                        const candidates = [ally, ...this.allyBots, this.player];
+                        for (const c of candidates) {
+                            if (!c || c.dead) continue;
+                            if (c !== ally && c.team !== ally.team) continue;
+                            const cMax = c._maxHp || c.hpMax || 320;
+                            if (c.hp >= cMax * 0.7) continue;
+                            const d = Math.hypot(c.x - ally.x, c.y - ally.y);
+                            if (d < hbd) { hbd = d; healTgt = c; }
+                        }
+                        if (healTgt) {
+                            const tMax = healTgt._maxHp || healTgt.hpMax || 320;
+                            const got = Math.min(80, tMax - healTgt.hp);
+                            healTgt.hp += got;
+                            spawnParticles(healTgt.x, healTgt.y - 30, 12, { color:'#aaffaa', speed:4, decay:0.05, size:3 });
+                            floatingTexts.push({ x: healTgt.x, y: healTgt.y - 70, text: `✚ +${got}`, life: 1.2, color: '#88ff88' });
+                            ally._allyAbilityCD = 14000;
+                        } else {
+                            ally._allyAbilityCD = 2500;
+                        }
+                    } else if (cid === 'juliet' && nearbyCount >= 2) {
+                        // JULIET：地雷或砲塔（隨機選一）
+                        if (Math.random() < 0.5) {
+                            const dir = ally.facing || 1;
+                            landmines.push({
+                                x: ally.x + dir * 130, y: GROUND_Y - 8,
+                                owner: ally, life: 25000,
+                                armed: false, armTime: 600,
+                                triggerR: 80, blastR: 130, blastDmg: 200,
+                            });
+                            floatingTexts.push({ x: ally.x, y: ally.y - 70, text: '⛏ 地雷', life: 1.0, color: '#ffaa44' });
+                            ally._allyAbilityCD = 16000;
+                        } else {
+                            sentryTurrets.push({
+                                x: ally.x, y: GROUND_Y - 5,
+                                owner: ally, life: 8000,
+                                fireCD: 300, range: 350, lastAng: 0,
+                            });
+                            floatingTexts.push({ x: ally.x, y: ally.y - 70, text: '⚙ 砲塔', life: 1.0, color: '#ffcc44' });
+                            ally._allyAbilityCD = 22000;
+                        }
                     } else {
                         // 未觸發條件，稍後再試
                         ally._allyAbilityCD = 2000;
@@ -9118,6 +9499,31 @@ class Game {
                     }
                 }
             });
+
+            // ── INDIA 被動：軍團光環 ──
+            // 任何 INDIA 角色（玩家或隊友）周圍 200px 的友軍每秒 +passiveSquadAura HP
+            const _auraSources = [this.player, ...this.allyBots].filter(c =>
+                c && !c.dead && c._charDef && c._charDef.passiveSquadAura
+            );
+            if (_auraSources.length > 0) {
+                this._auraTick = (this._auraTick || 0) + dt;
+                if (this._auraTick >= 1000) { // 每秒 tick 一次
+                    this._auraTick = 0;
+                    const _allFriends = [this.player, ...this.allyBots];
+                    for (const src of _auraSources) {
+                        const rate = src._charDef.passiveSquadAura; // hp per sec
+                        for (const f of _allFriends) {
+                            if (!f || f.dead || f === src) continue;
+                            const fMax = f._maxHp || f.hpMax || 320;
+                            if (f.hp >= fMax) continue;
+                            const d = Math.hypot(f.x - src.x, f.y - src.y);
+                            if (d < 200) {
+                                f.hp = Math.min(fMax, f.hp + rate);
+                            }
+                        }
+                    }
+                }
+            }
         } else {
             this.bots.forEach(bot => bot.update(dt, this.allCharacters, [this.player]));
         }
@@ -9125,6 +9531,10 @@ class Game {
         // 更新子彈
         updateBullets(this.allCharacters);
         updateGrenades(this.allCharacters);
+        // 工程兵 / 醫療兵實體
+        updateLandmines(dt, this.allCharacters);
+        updateSentryTurrets(dt, this.allCharacters);
+        updateHealZones(dt, this.allyBots, this.player);
         // 彈簧壓縮動畫衰減
         springs.forEach(sp => { if (sp.animT > 0) sp.animT = Math.max(0, sp.animT - dt / 180); });
         updateParticles();
@@ -9149,13 +9559,14 @@ class Game {
                     spawnParticles(bomb.x, GROUND_Y-10, 25, { color:'#ff6622', speed:9, decay:0.04, size:5 });
                     spawnParticles(bomb.x, GROUND_Y-10, 15, { color:'#ffcc00', speed:6, decay:0.05, size:3 });
                     triggerShake(6, 200);
-                    // 範圍傷害
+                    // 範圍傷害（JULIET 被動：爆炸傷害 ×passiveExplosiveBoost）
+                    const _expBoost = (bomb.owner && bomb.owner._charDef && bomb.owner._charDef.passiveExplosiveBoost) || 1;
                     for (const ch of this.allCharacters) {
                         if (ch === bomb.owner || ch.dead || ch.team === bomb.owner.team) continue;
                         const dx = ch.x - bomb.x, dy = ch.y - (GROUND_Y-10);
                         const dist = Math.sqrt(dx*dx+dy*dy);
                         if (dist < bomb.radius) {
-                            const dmg = Math.round(bomb.damage * (1 - dist/bomb.radius));
+                            const dmg = Math.round(bomb.damage * _expBoost * (1 - dist/bomb.radius));
                             ch.hp -= dmg;
                             if (ch.hp <= 0 && !ch.dead) ch.die(bomb.owner);
                             floatingTexts.push({ x:ch.x, y:ch.y-40, text:`💣${dmg}`, life:1.0, color:'#ff8844', big:false });
@@ -9542,6 +9953,10 @@ class Game {
         drawHelicopterBullets(cam);
         drawSupplyDrops(cam);
         drawMeritPickups(cam);
+        // 工程兵 / 醫療兵實體（在角色之前畫，讓站位的角色蓋住）
+        drawHealZones(cam);
+        drawLandmines(cam);
+        drawSentryTurrets(cam);
 
         // 繪製角色 (後方先畫)
         if (this.allyBots) this.allyBots.forEach(b => b.drawStickFigure(cam));

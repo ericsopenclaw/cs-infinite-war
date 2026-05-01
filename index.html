@@ -9030,11 +9030,12 @@ function drawHUD(player, bots, cam, gameRef) {
 let game = null;
 
 class Game {
-    constructor(difficulty, mode = 'survival', charIdx = 0) {
+    constructor(difficulty, mode = 'survival', charIdx = 0, allyIdxs = null) {
         this.state      = 'playing';
         this.difficulty = difficulty;
         this.mode       = mode; // 'survival' or 'squad'
         this.charDef    = CHAR_ROSTER[charIdx] || CHAR_ROSTER[0];
+        this._fixedAllyIdxs = Array.isArray(allyIdxs) && allyIdxs.length === 4 ? allyIdxs : null;
         this.camera     = new Camera();
         this.lastTime   = 0;
         this.respawnQueue = [];
@@ -9147,16 +9148,21 @@ class Game {
         this._chargeT  = 0;  // 剩餘衝鋒毫秒；>0 = 衝鋒中
         this._chargeCD = 0;  // 冷卻毫秒；>0 = 不能再衝
 
-        // ── 軍團模式：生成 4 名強力隊友（從其他角色隨機選取）──
+        // ── 軍團模式：生成 4 名強力隊友（玩家手選或隨機）──
         if (this.mode === 'squad') {
-            // 從 CHAR_ROSTER 排除玩家角色，隨機挑 4 個
-            const availablePool = CHAR_ROSTER.filter(c => c.id !== this.charDef.id);
-            // Fisher-Yates shuffle
-            for (let i = availablePool.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
-                [availablePool[i], availablePool[j]] = [availablePool[j], availablePool[i]];
+            let allyCharDefs;
+            if (this._fixedAllyIdxs) {
+                // 玩家手選的 4 個隊友（CHAR_ROSTER index）
+                allyCharDefs = this._fixedAllyIdxs.map(_i => CHAR_ROSTER[_i]).filter(Boolean);
+            } else {
+                // 隨機組隊：從 CHAR_ROSTER 排除玩家角色，隨機挑 4 個
+                const availablePool = CHAR_ROSTER.filter(c => c.id !== this.charDef.id);
+                for (let i = availablePool.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [availablePool[i], availablePool[j]] = [availablePool[j], availablePool[i]];
+                }
+                allyCharDefs = availablePool.slice(0, 4);
             }
-            const allyCharDefs = availablePool.slice(0, 4);
 
             for (let i = 0; i < 4; i++) {
                 const cDef = allyCharDefs[i] || CHAR_ROSTER[0];
@@ -12425,10 +12431,12 @@ class Game {
 // ============================================================
 // MENU
 // ============================================================
-let menuState = 'main'; // 'main', 'charSelect', 'instructions'
+let menuState = 'main'; // 'main', 'charSelect', 'instructions', 'squadSelect'
 let menuFrame = 0;
 let menuSelectedChar = 0;   // 目前選中的角色索引（0-4）
 let menuSelectedMode = 0;   // 0=單人模式, 1=軍團模式（滾輪切換）
+let squadSelectedAllyIdxs = []; // 軍團模式手選的 4 個隊友 CHAR_ROSTER 索引
+let _squadHitRects = null; // squadSelect 點擊判定矩形快取（每幀重建）
 let _modeDisplay     = 0;   // 目前視覺呈現的模式值（0~1 連續，帶阻尼動畫）
 let _modeVel         = 0;   // 滾輪動畫速度（阻尼用）
 let _modeWheelLock   = 0;   // 滾輪冷卻時間（ms），避免快速滾動亂跳
@@ -14897,6 +14905,203 @@ function drawMenu() {
         ctx.font = '15px Courier New'; ctx.textAlign = 'center';
         ctx.fillText('← BACK', GW / 2, backY + 24);
 
+    } else if (menuState === 'squadSelect') {
+        // ══ 軍團編組畫面：上方隨機組隊鈕 + 下方 9 個隊友頭像（玩家角色印「DEPLOYED」）+ 出戰鈕 ══
+        _squadHitRects = { random:null, back:null, deploy:null, allies:[] };
+        // 半透明背景
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        ctx.fillRect(0, 0, GW, GH);
+        // 主面板邊框
+        const _spX = 80, _spY = 80, _spW = GW - 160, _spH = GH - 160;
+        ctx.fillStyle = 'rgba(8,12,22,0.96)';
+        ctx.fillRect(_spX, _spY, _spW, _spH);
+        ctx.strokeStyle = '#3a5a88'; ctx.lineWidth = 2;
+        ctx.strokeRect(_spX, _spY, _spW, _spH);
+        ctx.strokeStyle = '#88ccff'; ctx.lineWidth = 0.8;
+        ctx.strokeRect(_spX + 4, _spY + 4, _spW - 8, _spH - 8);
+
+        // 標題
+        ctx.fillStyle = '#aaddff';
+        ctx.font = 'bold 26px Courier New';
+        ctx.textAlign = 'center';
+        ctx.shadowColor = '#88ccff'; ctx.shadowBlur = 10;
+        ctx.fillText('▸  軍 團 編 組    SQUAD  DEPLOYMENT  ◂', GW / 2, _spY + 38);
+        ctx.shadowBlur = 0;
+        // 副標：當前選擇進度
+        const _selN = squadSelectedAllyIdxs.length;
+        ctx.font = '13px Courier New';
+        ctx.fillStyle = _selN === 4 ? '#44ff88' : '#88aacc';
+        ctx.fillText(`已選 ${_selN}/4 名隊友 ${_selN === 4 ? '— 可出戰' : '— 請繼續選擇'}`, GW / 2, _spY + 62);
+
+        // ── 隨機組隊按鈕（上方）──
+        const _rndBtnW = 280, _rndBtnH = 44;
+        const _rndBtnX = GW / 2 - _rndBtnW / 2, _rndBtnY = _spY + 80;
+        const _rndHov = menuMouseX >= _rndBtnX && menuMouseX <= _rndBtnX + _rndBtnW
+                     && menuMouseY >= _rndBtnY && menuMouseY <= _rndBtnY + _rndBtnH;
+        ctx.fillStyle = _rndHov ? 'rgba(255,170,68,0.30)' : 'rgba(255,170,68,0.16)';
+        ctx.fillRect(_rndBtnX, _rndBtnY, _rndBtnW, _rndBtnH);
+        ctx.strokeStyle = _rndHov ? '#ffaa44' : '#aa7722'; ctx.lineWidth = _rndHov ? 2 : 1.5;
+        ctx.strokeRect(_rndBtnX, _rndBtnY, _rndBtnW, _rndBtnH);
+        ctx.fillStyle = _rndHov ? '#ffdd88' : '#ffaa44';
+        ctx.font = 'bold 17px Courier New';
+        if (_rndHov) { ctx.shadowColor = '#ffaa44'; ctx.shadowBlur = 8; }
+        ctx.fillText('🎲  隨 機 組 隊    RANDOM SQUAD', GW / 2, _rndBtnY + 28);
+        ctx.shadowBlur = 0;
+        _squadHitRects.random = { x:_rndBtnX, y:_rndBtnY, w:_rndBtnW, h:_rndBtnH };
+
+        // 分隔線 + 標籤
+        const _gridY0 = _rndBtnY + _rndBtnH + 32;
+        ctx.strokeStyle = '#3a5a88'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(_spX + 30, _gridY0 - 14); ctx.lineTo(GW / 2 - 80, _gridY0 - 14); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(GW / 2 + 80, _gridY0 - 14); ctx.lineTo(_spX + _spW - 30, _gridY0 - 14); ctx.stroke();
+        ctx.fillStyle = '#88aacc';
+        ctx.font = 'bold 14px Courier New'; ctx.textAlign = 'center';
+        ctx.fillText('或 從 名 冊 中 點 選 4 名 隊 友', GW / 2, _gridY0 - 9);
+
+        // ── 9 角色頭像格子（5 列 × 2 排，含玩家自己）──
+        const _N = CHAR_ROSTER.length;          // 10
+        const _cols = 5;
+        const _cellW = 130, _cellH = 150;
+        const _gap = 14;
+        const _gridW = _cols * _cellW + (_cols - 1) * _gap;
+        const _gridX0 = GW / 2 - _gridW / 2;
+        for (let _ci = 0; _ci < _N; _ci++) {
+            const _ch = CHAR_ROSTER[_ci];
+            const _row = Math.floor(_ci / _cols);
+            const _col = _ci % _cols;
+            const _cx = _gridX0 + _col * (_cellW + _gap);
+            const _cy = _gridY0 + _row * (_cellH + _gap);
+            const _isPlayer = _ci === menuSelectedChar;
+            const _isSelected = squadSelectedAllyIdxs.includes(_ci);
+            const _hov = !_isPlayer && menuMouseX >= _cx && menuMouseX <= _cx + _cellW
+                                    && menuMouseY >= _cy && menuMouseY <= _cy + _cellH;
+            // 卡片底色
+            const _accCol = _ch.accentColor || '#88aaff';
+            ctx.fillStyle = _isSelected ? _accCol + '28' : (_hov ? _accCol + '15' : '#0a1220');
+            ctx.fillRect(_cx, _cy, _cellW, _cellH);
+            // 邊框
+            if (_isPlayer) {
+                ctx.strokeStyle = _accCol + 'aa'; ctx.lineWidth = 2;
+            } else if (_isSelected) {
+                ctx.strokeStyle = _accCol; ctx.lineWidth = 2.5;
+                ctx.shadowColor = _accCol; ctx.shadowBlur = 10;
+            } else if (_hov) {
+                ctx.strokeStyle = _accCol + '88'; ctx.lineWidth = 1.8;
+            } else {
+                ctx.strokeStyle = '#1a2a3a'; ctx.lineWidth = 1;
+            }
+            ctx.strokeRect(_cx, _cy, _cellW, _cellH);
+            ctx.shadowBlur = 0;
+
+            // 圓形頭像
+            const _avR = 36;
+            const _avX = _cx + _cellW / 2, _avY = _cy + 50;
+            ctx.fillStyle = '#020610';
+            ctx.beginPath(); ctx.arc(_avX, _avY, _avR + 2, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = _accCol + (_isSelected ? 'ff' : 'aa');
+            ctx.lineWidth = _isSelected ? 2 : 1;
+            ctx.beginPath(); ctx.arc(_avX, _avY, _avR + 2, 0, Math.PI*2); ctx.stroke();
+            ctx.save();
+            ctx.beginPath(); ctx.arc(_avX, _avY, _avR + 2, 0, Math.PI*2); ctx.clip();
+            const _sc = (_avR + 2) / 10.08;
+            ctx.translate(_avX, _avY + 61.92 * _sc);
+            ctx.scale(_sc, _sc);
+            if (typeof _drawCharAvatar === 'function') _drawCharAvatar(0, 0, 72, _ch, menuFrame + _ci * 30);
+            ctx.restore();
+
+            // 名稱
+            ctx.fillStyle = _accCol;
+            ctx.font = 'bold 13px Courier New';
+            ctx.textAlign = 'center';
+            ctx.fillText(_ch.name, _cx + _cellW / 2, _cy + _cellH - 26);
+            // 稱號
+            ctx.fillStyle = '#7a8aa0';
+            ctx.font = '10px Courier New';
+            ctx.fillText(_ch.title || '', _cx + _cellW / 2, _cy + _cellH - 10);
+
+            // 玩家自己 → 印「DEPLOYED」印章
+            if (_isPlayer) {
+                ctx.save();
+                ctx.translate(_avX, _avY);
+                ctx.rotate(-0.18);
+                // 印章邊框
+                const _stW = 86, _stH = 28;
+                ctx.fillStyle = 'rgba(40,8,8,0.85)';
+                ctx.fillRect(-_stW/2, -_stH/2, _stW, _stH);
+                ctx.strokeStyle = '#ff4444'; ctx.lineWidth = 2.5;
+                ctx.strokeRect(-_stW/2, -_stH/2, _stW, _stH);
+                ctx.strokeStyle = '#ff4444'; ctx.lineWidth = 1;
+                ctx.strokeRect(-_stW/2 - 3, -_stH/2 - 3, _stW + 6, _stH + 6);
+                ctx.fillStyle = '#ff5555';
+                ctx.shadowColor = '#ff4444'; ctx.shadowBlur = 8;
+                ctx.font = 'bold 16px Courier New'; ctx.textAlign = 'center';
+                ctx.fillText('DEPLOYED', 0, 5);
+                ctx.shadowBlur = 0;
+                ctx.restore();
+            } else if (_isSelected) {
+                // 已選為隊友 → 顯示「SELECTED」綠色印章
+                ctx.save();
+                ctx.translate(_avX, _avY);
+                ctx.rotate(0.10);
+                const _stW = 84, _stH = 26;
+                ctx.fillStyle = 'rgba(8,40,16,0.85)';
+                ctx.fillRect(-_stW/2, -_stH/2, _stW, _stH);
+                ctx.strokeStyle = '#44ff88'; ctx.lineWidth = 2.2;
+                ctx.strokeRect(-_stW/2, -_stH/2, _stW, _stH);
+                ctx.fillStyle = '#88ffaa';
+                ctx.shadowColor = '#44ff88'; ctx.shadowBlur = 6;
+                ctx.font = 'bold 14px Courier New'; ctx.textAlign = 'center';
+                ctx.fillText('SELECTED', 0, 5);
+                ctx.shadowBlur = 0;
+                // 序號標記（左上角）
+                const _ord = squadSelectedAllyIdxs.indexOf(_ci) + 1;
+                ctx.fillStyle = '#44ff88';
+                ctx.font = 'bold 14px Courier New';
+                ctx.fillText(`#${_ord}`, -_stW/2 - 12, -_stH/2 + 10);
+                ctx.restore();
+            }
+
+            // 點擊區（只有非玩家才能加入隊友）
+            if (!_isPlayer) {
+                _squadHitRects.allies.push({ x:_cx, y:_cy, w:_cellW, h:_cellH, idx:_ci });
+            }
+        }
+
+        // ── 出戰按鈕（4 已選才亮）+ 返回按鈕 ──
+        const _btnY = _spY + _spH - 60;
+        const _deployW = 220, _deployH = 44;
+        const _deployX = GW / 2 - _deployW / 2;
+        const _deployActive = _selN === 4;
+        const _deployHov = _deployActive
+                       && menuMouseX >= _deployX && menuMouseX <= _deployX + _deployW
+                       && menuMouseY >= _btnY && menuMouseY <= _btnY + _deployH;
+        ctx.fillStyle = _deployActive
+            ? (_deployHov ? 'rgba(68,255,136,0.35)' : 'rgba(68,255,136,0.20)')
+            : 'rgba(40,40,40,0.30)';
+        ctx.fillRect(_deployX, _btnY, _deployW, _deployH);
+        ctx.strokeStyle = _deployActive ? '#44ff88' : '#444';
+        ctx.lineWidth = _deployActive ? (_deployHov ? 2.5 : 2) : 1;
+        if (_deployActive && _deployHov) { ctx.shadowColor = '#44ff88'; ctx.shadowBlur = 12; }
+        ctx.strokeRect(_deployX, _btnY, _deployW, _deployH);
+        ctx.fillStyle = _deployActive ? '#88ffaa' : '#666';
+        ctx.font = 'bold 18px Courier New'; ctx.textAlign = 'center';
+        ctx.fillText('▶  出  戰    DEPLOY', GW / 2, _btnY + 28);
+        ctx.shadowBlur = 0;
+        if (_deployActive) _squadHitRects.deploy = { x:_deployX, y:_btnY, w:_deployW, h:_deployH };
+
+        // 返回按鈕（左下）
+        const _bkW = 130, _bkH = 36;
+        const _bkX = _spX + 24, _bkY = _spY + _spH - 56;
+        const _bkHov = menuMouseX >= _bkX && menuMouseX <= _bkX + _bkW
+                    && menuMouseY >= _bkY && menuMouseY <= _bkY + _bkH;
+        ctx.fillStyle = _bkHov ? 'rgba(120,120,140,0.30)' : 'rgba(40,50,70,0.40)';
+        ctx.fillRect(_bkX, _bkY, _bkW, _bkH);
+        ctx.strokeStyle = _bkHov ? '#aabbcc' : '#446'; ctx.lineWidth = 1.4;
+        ctx.strokeRect(_bkX, _bkY, _bkW, _bkH);
+        ctx.fillStyle = _bkHov ? '#ddeeff' : '#88aacc';
+        ctx.font = 'bold 14px Courier New'; ctx.textAlign = 'center';
+        ctx.fillText('← 返 回 主 選 單', _bkX + _bkW / 2, _bkY + 24);
+        _squadHitRects.back = { x:_bkX, y:_bkY, w:_bkW, h:_bkH };
     }
 
     // ── 底部裝飾區 ──
@@ -15158,8 +15363,14 @@ canvas.addEventListener('click', e => {
                     if (audioCtx.state === 'suspended') audioCtx.resume();
                     audioEnabled = true;
                     if (SFX.carouselLock) SFX.carouselLock();
-                    const mode = menuSelectedMode === 1 ? 'squad' : 'survival';
-                    game = new Game('medium', mode, menuSelectedChar);
+                    if (menuSelectedMode === 1) {
+                        // 軍團模式 → 進入隊友選擇畫面（不直接開戰）
+                        squadSelectedAllyIdxs = [];
+                        menuState = 'squadSelect';
+                    } else {
+                        // 單人模式 → 直接開戰
+                        game = new Game('medium', 'survival', menuSelectedChar);
+                    }
                     return;
                 }
             }
@@ -15185,6 +15396,49 @@ canvas.addEventListener('click', e => {
             const backY = 270 + 16 * 22 + 20;
             if (mx >= cxM - 80 && mx <= cxM + 80 && my >= backY && my <= backY + 36) {
                 menuState = 'main';
+            }
+        } else if (menuState === 'squadSelect') {
+            if (!_squadHitRects) return;
+            // 隨機組隊：直接帶 null 開戰
+            const _r = _squadHitRects.random;
+            if (_r && mx >= _r.x && mx <= _r.x + _r.w && my >= _r.y && my <= _r.y + _r.h) {
+                if (audioEnabled && SFX.modeClick) SFX.modeClick();
+                game = new Game('medium', 'squad', menuSelectedChar);
+                menuState = 'main';
+                return;
+            }
+            // 出戰（4 名隊友已選）
+            const _d = _squadHitRects.deploy;
+            if (_d && mx >= _d.x && mx <= _d.x + _d.w && my >= _d.y && my <= _d.y + _d.h) {
+                if (audioEnabled && SFX.carouselLock) SFX.carouselLock();
+                game = new Game('medium', 'squad', menuSelectedChar, [...squadSelectedAllyIdxs]);
+                menuState = 'main';
+                return;
+            }
+            // 返回主選單
+            const _b = _squadHitRects.back;
+            if (_b && mx >= _b.x && mx <= _b.x + _b.w && my >= _b.y && my <= _b.y + _b.h) {
+                if (audioEnabled && SFX.carouselScrape) SFX.carouselScrape();
+                squadSelectedAllyIdxs = [];
+                menuState = 'main';
+                return;
+            }
+            // 隊友頭像點擊：toggle 加入/移除
+            for (const _a of (_squadHitRects.allies || [])) {
+                if (mx >= _a.x && mx <= _a.x + _a.w && my >= _a.y && my <= _a.y + _a.h) {
+                    const _existIdx = squadSelectedAllyIdxs.indexOf(_a.idx);
+                    if (_existIdx >= 0) {
+                        squadSelectedAllyIdxs.splice(_existIdx, 1);
+                        if (audioEnabled && SFX.carouselScrape) SFX.carouselScrape();
+                    } else if (squadSelectedAllyIdxs.length < 4) {
+                        squadSelectedAllyIdxs.push(_a.idx);
+                        if (audioEnabled && SFX.modeClick) SFX.modeClick();
+                    } else {
+                        // 已滿 — 提示
+                        if (audioEnabled && SFX.ricochet) SFX.ricochet();
+                    }
+                    return;
+                }
             }
         }
     }

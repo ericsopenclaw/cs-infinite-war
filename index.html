@@ -14168,8 +14168,11 @@ function drawMenu() {
                 ctx.font = `bold ${Math.round(cw * 0.050)}px Courier New`;
                 ctx.textAlign = 'left';
                 ctx.fillText(lb, bx, by + 10);
+                // 數值欄寬度（右側保留給數字）
+                const _valW   = Math.round(cw * 0.07);   // 數值文字保留欄
+                const _rightPad = 14;                    // 卡片右邊距
                 const trX = bx + Math.round(cw * 0.165);
-                const trW = cw - Math.round(cw * 0.22);
+                const trW = (x0 + cw - _rightPad - _valW) - trX;
                 ctx.fillStyle = '#030a14'; ctx.fillRect(trX, by + 1, trW, 10);
                 const fw = trW * barVls[bi] / 10;
                 const bg = ctx.createLinearGradient(trX, 0, trX + fw, 0);
@@ -14181,7 +14184,8 @@ function drawMenu() {
                 ctx.fillStyle = isCenter ? barClrs[bi] + 'cc' : barClrs[bi] + '55';
                 ctx.font = `bold ${Math.round(cw * 0.045)}px Courier New`;
                 ctx.textAlign = 'right';
-                ctx.fillText(barVls[bi], trX + trW, by + 10);
+                // 數值靠右但留出右邊距
+                ctx.fillText(barVls[bi], x0 + cw - _rightPad, by + 10);
             });
 
             // 分隔線 2

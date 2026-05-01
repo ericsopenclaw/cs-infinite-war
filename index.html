@@ -1883,14 +1883,23 @@ function updateBullets(characters) {
 
             const hb = ch.getHitbox();
 
-            // 命中部位
+            // 命中部位（狙擊槍頭部判定收緊：0.22 → 0.14，必須真的打到頭頂）
             const relY = (hitPY - hb.y) / hb.h;
             let mult = 1.0, zone = 'body';
-            if (relY < 0.22) { mult = 2.0; zone = 'head'; }
+            const _headThreshold = (b.type === 'sniper') ? 0.14 : 0.22;
+            if (relY < _headThreshold) { mult = 2.0; zone = 'head'; }
             else if (relY > 0.72) { mult = 0.5; zone = 'feet'; }
 
-            // AWP 頭部直接秒殺
-            let dmg = (b.type === 'sniper' && zone === 'head') ? 9999 : b.damage * mult;
+            // AWP 頭部直接秒殺；身體/四肢命中不再秒殺，改為 0.85× 基礎傷害（仍是高傷但留生路）
+            let dmg;
+            if (b.type === 'sniper' && zone === 'head') {
+                dmg = 9999;
+            } else if (b.type === 'sniper') {
+                // 狙擊槍打身體：基礎傷害 ×0.85（feet zone 再 ×0.5）— 仍痛，但不直接秒殺
+                dmg = b.damage * 0.85 * mult;
+            } else {
+                dmg = b.damage * mult;
+            }
             // GOLF 隱形背刺暴擊 ×2.0（從敵人背後攻擊）
             if (b.owner instanceof Player && b.owner.ghostCloak && b.owner._charDef && b.owner._charDef.passiveStealthDamage) {
                 const isBehind = (ch.facing > 0 && b.owner.x < ch.x - 15) || (ch.facing < 0 && b.owner.x > ch.x + 15);
@@ -8370,42 +8379,161 @@ function drawHUD(player, bots, cam, gameRef) {
             ctx.fillStyle = '#ff2244';
             ctx.beginPath(); ctx.arc(cx, cy, 1.5, 0, Math.PI * 2); ctx.fill();
         } else {
-            // ── 軍事戰術準心（四角圓弧 + 十字 + 中央點） ──
+            // ── 軍事戰術準心（依武器類型變化）──
             ctx.strokeStyle = '#0f0';
-            ctx.lineWidth = 1.8;
-            ctx.shadowColor = '#0f0'; ctx.shadowBlur = 5;
+            ctx.shadowColor = '#0f0';
 
-            // 外圍四角圓弧（取代方角邊框）
-            const outerR = spread + 14;
-            const arcSpan = Math.PI / 4; // 每個圓弧佔 45 度
-            // 四角中心角度：右上(-45°) / 左上(-135°) / 左下(135°) / 右下(45°)
-            [
-                -Math.PI / 4,     // 右上
-                -3 * Math.PI / 4, // 左上
-                3 * Math.PI / 4,  // 左下
-                Math.PI / 4,      // 右下
-            ].forEach(cenA => {
+            const _wKey = w;  // 'pistol' / 'ak47' / 'm4a1' / 'awp' / 'shotgun' / 'smg' / 'dual_pistol' / 'knife' / 'blade'
+
+            if (_wKey === 'awp') {
+                // ── 狙擊槍（未開鏡）：極小極精準準心 ──
+                ctx.lineWidth = 1.0;
+                ctx.shadowBlur = 4;
+                // 微小四點（單像素瞄準感）
                 ctx.beginPath();
-                ctx.arc(cx, cy, outerR, cenA - arcSpan / 2, cenA + arcSpan / 2);
+                ctx.moveTo(cx - 5, cy); ctx.lineTo(cx - 2, cy);
+                ctx.moveTo(cx + 2, cy); ctx.lineTo(cx + 5, cy);
+                ctx.moveTo(cx, cy - 5); ctx.lineTo(cx, cy - 2);
+                ctx.moveTo(cx, cy + 2); ctx.lineTo(cx, cy + 5);
                 ctx.stroke();
-            });
-            ctx.lineWidth = 1.5;
-            ctx.shadowBlur = 4;
-
-            // 內部十字線（上下左右，中央留空）
-            ctx.lineWidth = 1.2;
-            ctx.beginPath();
-            ctx.moveTo(cx - spread - 4, cy); ctx.lineTo(cx - 3, cy);
-            ctx.moveTo(cx + 3, cy); ctx.lineTo(cx + spread + 4, cy);
-            ctx.moveTo(cx, cy - spread - 4); ctx.lineTo(cx, cy - 3);
-            ctx.moveTo(cx, cy + 3); ctx.lineTo(cx, cy + spread + 4);
-            ctx.stroke();
-
-            // 3. 中央瞄準點（空心圓 + 中央點）
-            ctx.lineWidth = 1;
-            ctx.beginPath(); ctx.arc(cx, cy, 2.5, 0, Math.PI * 2); ctx.stroke();
-            ctx.fillStyle = '#0f0';
-            ctx.beginPath(); ctx.arc(cx, cy, 0.8, 0, Math.PI * 2); ctx.fill();
+                // 中央單一像素紅點（精準瞄準）
+                ctx.fillStyle = '#ff3344';
+                ctx.shadowColor = '#ff3344'; ctx.shadowBlur = 4;
+                ctx.beginPath(); ctx.arc(cx, cy, 1.0, 0, Math.PI * 2); ctx.fill();
+                // 下方距離數字（小字）
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#0f0aa';
+                ctx.font = '7px Courier New';
+                ctx.textAlign = 'center';
+                ctx.fillText('AWP', cx, cy + 16);
+            } else if (_wKey === 'shotgun') {
+                // ── 霰彈槍：寬散射準心（4 條向外擴散的箭頭）──
+                ctx.lineWidth = 1.6;
+                ctx.shadowBlur = 5;
+                const _shotR = spread + 22;
+                // 4 個寬幅圓弧（每個佔 50°，弧形更大）
+                const arcSpan = Math.PI / 3.6;
+                [-Math.PI / 4, -3 * Math.PI / 4, 3 * Math.PI / 4, Math.PI / 4].forEach(cenA => {
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, _shotR, cenA - arcSpan / 2, cenA + arcSpan / 2);
+                    ctx.stroke();
+                });
+                // 內部稀疏十字
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.moveTo(cx - 14, cy); ctx.lineTo(cx - 5, cy);
+                ctx.moveTo(cx + 5, cy); ctx.lineTo(cx + 14, cy);
+                ctx.moveTo(cx, cy - 14); ctx.lineTo(cx, cy - 5);
+                ctx.moveTo(cx, cy + 5); ctx.lineTo(cx, cy + 14);
+                ctx.stroke();
+                // 中央散彈圖示（5 個小點）
+                ctx.fillStyle = '#0f0';
+                ctx.shadowBlur = 0;
+                ctx.beginPath(); ctx.arc(cx, cy, 1.0, 0, Math.PI * 2); ctx.fill();
+                [[-3,-3],[3,-3],[-3,3],[3,3]].forEach(([dx, dy]) => {
+                    ctx.beginPath(); ctx.arc(cx + dx, cy + dy, 0.7, 0, Math.PI * 2); ctx.fill();
+                });
+            } else if (_wKey === 'smg') {
+                // ── 衝鋒槍：十字 + 兩側雙弧線（顯示橫向散射範圍）──
+                ctx.lineWidth = 1.5;
+                ctx.shadowBlur = 4;
+                // 雙弧線（左右兩側各兩條，內弧 + 外弧 — 表達散射錐形）
+                const _smgR1 = spread + 10;
+                const _smgR2 = spread + 16;
+                const _smgArcSpan = Math.PI / 3;  // 60° 弧
+                // 左側兩條弧（朝左）
+                ctx.beginPath();
+                ctx.arc(cx, cy, _smgR1, Math.PI - _smgArcSpan/2, Math.PI + _smgArcSpan/2);
+                ctx.stroke();
+                ctx.lineWidth = 1.0;
+                ctx.beginPath();
+                ctx.arc(cx, cy, _smgR2, Math.PI - _smgArcSpan/2, Math.PI + _smgArcSpan/2);
+                ctx.stroke();
+                // 右側兩條弧（朝右）
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.arc(cx, cy, _smgR1, -_smgArcSpan/2, _smgArcSpan/2);
+                ctx.stroke();
+                ctx.lineWidth = 1.0;
+                ctx.beginPath();
+                ctx.arc(cx, cy, _smgR2, -_smgArcSpan/2, _smgArcSpan/2);
+                ctx.stroke();
+                // 內部十字
+                ctx.lineWidth = 1.3;
+                ctx.beginPath();
+                ctx.moveTo(cx - spread - 3, cy); ctx.lineTo(cx - 3, cy);
+                ctx.moveTo(cx + 3, cy); ctx.lineTo(cx + spread + 3, cy);
+                ctx.moveTo(cx, cy - spread - 3); ctx.lineTo(cx, cy - 3);
+                ctx.moveTo(cx, cy + 3); ctx.lineTo(cx, cy + spread + 3);
+                ctx.stroke();
+                // 中央點
+                ctx.fillStyle = '#0f0';
+                ctx.shadowBlur = 0;
+                ctx.beginPath(); ctx.arc(cx, cy, 1.2, 0, Math.PI * 2); ctx.fill();
+            } else if (_wKey === 'pistol' || _wKey === 'dual_pistol') {
+                // ── 手槍（含雙槍）：簡潔 4 細短線 + 中央環 ──
+                ctx.lineWidth = 1.4;
+                ctx.shadowBlur = 4;
+                ctx.beginPath();
+                ctx.moveTo(cx - spread - 2, cy); ctx.lineTo(cx - 4, cy);
+                ctx.moveTo(cx + 4, cy); ctx.lineTo(cx + spread + 2, cy);
+                ctx.moveTo(cx, cy - spread - 2); ctx.lineTo(cx, cy - 4);
+                ctx.moveTo(cx, cy + 4); ctx.lineTo(cx, cy + spread + 2);
+                ctx.stroke();
+                // 中央環 + 點
+                ctx.lineWidth = 1;
+                ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.stroke();
+                ctx.fillStyle = '#0f0';
+                ctx.shadowBlur = 0;
+                ctx.beginPath(); ctx.arc(cx, cy, 0.8, 0, Math.PI * 2); ctx.fill();
+                // 雙槍：上下追加兩個小箭頭
+                if (_wKey === 'dual_pistol') {
+                    ctx.fillStyle = '#0f0';
+                    ctx.font = '7px Courier New';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('▲', cx, cy - 14);
+                    ctx.fillText('▼', cx, cy + 18);
+                }
+            } else if (_wKey === 'knife' || _wKey === 'blade') {
+                // ── 近戰：菱形範圍指示 ──
+                ctx.lineWidth = 1.4;
+                ctx.shadowBlur = 4;
+                ctx.beginPath();
+                ctx.moveTo(cx, cy - 14); ctx.lineTo(cx + 14, cy);
+                ctx.lineTo(cx, cy + 14); ctx.lineTo(cx - 14, cy);
+                ctx.closePath();
+                ctx.stroke();
+                // 中央 X
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.moveTo(cx - 4, cy - 4); ctx.lineTo(cx + 4, cy + 4);
+                ctx.moveTo(cx + 4, cy - 4); ctx.lineTo(cx - 4, cy + 4);
+                ctx.stroke();
+            } else {
+                // ── 步槍（AK47 / M4A1）標準：四角圓弧 + 十字 + 中央點 ──
+                ctx.lineWidth = 1.8;
+                ctx.shadowBlur = 5;
+                const outerR = spread + 14;
+                const arcSpan = Math.PI / 4;
+                [-Math.PI / 4, -3 * Math.PI / 4, 3 * Math.PI / 4, Math.PI / 4].forEach(cenA => {
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, outerR, cenA - arcSpan / 2, cenA + arcSpan / 2);
+                    ctx.stroke();
+                });
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.moveTo(cx - spread - 4, cy); ctx.lineTo(cx - 3, cy);
+                ctx.moveTo(cx + 3, cy); ctx.lineTo(cx + spread + 4, cy);
+                ctx.moveTo(cx, cy - spread - 4); ctx.lineTo(cx, cy - 3);
+                ctx.moveTo(cx, cy + 3); ctx.lineTo(cx, cy + spread + 4);
+                ctx.stroke();
+                ctx.lineWidth = 1;
+                ctx.beginPath(); ctx.arc(cx, cy, 2.5, 0, Math.PI * 2); ctx.stroke();
+                ctx.fillStyle = '#0f0';
+                ctx.shadowBlur = 0;
+                ctx.beginPath(); ctx.arc(cx, cy, 0.8, 0, Math.PI * 2); ctx.fill();
+            }
+            ctx.shadowBlur = 0;
 
             // 後座力時：顯示脈動環
             if (player.recoil > 3) {

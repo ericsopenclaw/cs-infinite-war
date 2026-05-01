@@ -1540,10 +1540,13 @@ function updateParticles() {
 }
 
 function drawParticles(cam) {
+    const _vMaxX = GW / ZOOM, _vMaxY = GH / ZOOM;
     particles.forEach(p => {
         const px = p.x - cam.x, py = p.y - cam.y;
         const r = p.size * p.life;
         if (r < 0.3) return;
+        // 視窗外早跳
+        if (px < -10 || px > _vMaxX + 10 || py < -10 || py > _vMaxY + 10) return;
         // 外層光暈
         ctx.globalAlpha = Math.max(0, p.life * 0.25);
         ctx.fillStyle = p.color;
@@ -2152,11 +2155,15 @@ function drawMines(cam) {
 }
 
 function drawBullets(cam) {
+    const _vMaxX = GW / ZOOM, _vMaxY = GH / ZOOM;
     bullets.forEach(b => {
+        const _bx = b.x - cam.x, _by = b.y - cam.y;
+        // 視窗外早跳
+        if (_bx < -10 || _bx > _vMaxX + 10 || _by < -10 || _by > _vMaxY + 10) return;
         ctx.fillStyle = b.color;
         const r = b.homing ? 4 : (b.explosive ? 3.5 : 2.5);
         ctx.beginPath();
-        ctx.arc(b.x - cam.x, b.y - cam.y, r, 0, Math.PI * 2);
+        ctx.arc(_bx, _by, r, 0, Math.PI * 2);
         ctx.fill();
         // 追蹤彈：小尾跡光暈
         if (b.homing) {
@@ -3445,6 +3452,15 @@ class Character {
         const sx = this.x - cam.x;
         const sy = this.y - cam.y;
         const h  = this.getH();
+
+        // ── 視窗外早跳（性能：不必要的繪製浪費 CPU）──
+        // 視窗在 zoom 後實際可見範圍：x [0, GW/ZOOM] y [0, GH/ZOOM]
+        // sx, sy 已是 pre-zoom screen 座標
+        const _visMaxX = GW / ZOOM, _visMaxY = GH / ZOOM;
+        if (sx < -h * 1.5 || sx > _visMaxX + h * 1.5
+            || sy < -h * 2.0 || sy > _visMaxY + h * 1.0) {
+            return;
+        }
 
         const invincibleBlink = this.invincible && Math.floor(Date.now() / 150) % 2 === 0;
 

@@ -13735,19 +13735,62 @@ function drawMenu() {
             // 角色廓型獨特：alpha/india/juliet 不畫圓形外框、不裁切，讓多邊形廓型自然呈現
             const _customSilhouette = (ch.id === 'alpha' || ch.id === 'india' || ch.id === 'juliet');
             if (_customSilhouette) {
-                // 柔和外發光（取代圓形外框）
-                const _gAvR = avR + 16;
-                const _avGlow = ctx.createRadialGradient(avCX, avCY, 0, avCX, avCY, _gAvR);
-                _avGlow.addColorStop(0, ch.accentColor + (isCenter ? '2a' : '14'));
-                _avGlow.addColorStop(0.7, ch.accentColor + (isCenter ? '0e' : '06'));
-                _avGlow.addColorStop(1, 'rgba(0,0,0,0)');
-                ctx.fillStyle = _avGlow;
-                ctx.fillRect(avCX - _gAvR, avCY - _gAvR, _gAvR * 2, _gAvR * 2);
-                // 矩形 clip 比圓形大 4px：多邊形廓型可完整呈現，但仍切掉下方身體部分
+                // ── 為各角色繪製獨特廓型外框（明顯非圓形，避免被誤認為相同模板）──
+                // 建構 silhouette 路徑（以 avCX, avCY, avR 為基準）
+                const _silR = avR + 4;
                 ctx.save();
-                const _clipPad = 6;
                 ctx.beginPath();
-                ctx.rect(avCX - avR - _clipPad, avCY - avR - _clipPad, (avR + _clipPad) * 2, (avR + _clipPad) * 2);
+                if (ch.id === 'alpha') {
+                    // 真六角形（6 邊）— 頂部尖、平行雙側、V 字底
+                    ctx.moveTo(avCX,           avCY - _silR);              // 頂尖
+                    ctx.lineTo(avCX + _silR*0.92, avCY - _silR*0.50);      // 右上角
+                    ctx.lineTo(avCX + _silR*0.92, avCY + _silR*0.50);      // 右下角
+                    ctx.lineTo(avCX,           avCY + _silR);              // V 底尖
+                    ctx.lineTo(avCX - _silR*0.92, avCY + _silR*0.50);      // 左下角
+                    ctx.lineTo(avCX - _silR*0.92, avCY - _silR*0.50);      // 左上角
+                } else if (ch.id === 'india') {
+                    // 圓拱 + 鳥喙：頂窄圓拱 + 下方往左右大開的尖底（pear/燒瓶廓型）
+                    ctx.moveTo(avCX - _silR*0.80, avCY - _silR*0.10);
+                    ctx.quadraticCurveTo(avCX - _silR*0.80, avCY - _silR*1.10, avCX, avCY - _silR);
+                    ctx.quadraticCurveTo(avCX + _silR*0.80, avCY - _silR*1.10, avCX + _silR*0.80, avCY - _silR*0.10);
+                    ctx.lineTo(avCX + _silR,      avCY + _silR*0.45);
+                    ctx.lineTo(avCX + _silR*0.55, avCY + _silR*0.92);
+                    ctx.lineTo(avCX - _silR*0.55, avCY + _silR*0.92);
+                    ctx.lineTo(avCX - _silR,      avCY + _silR*0.45);
+                } else if (ch.id === 'juliet') {
+                    // 真方型 + 兩翼凸出帽簷（強烈 90 度直角）
+                    ctx.moveTo(avCX - _silR*0.78, avCY - _silR*0.92);
+                    ctx.lineTo(avCX + _silR*0.78, avCY - _silR*0.92);
+                    ctx.lineTo(avCX + _silR*0.78, avCY - _silR*0.30);
+                    ctx.lineTo(avCX + _silR,      avCY - _silR*0.30);     // 帽簷右翼
+                    ctx.lineTo(avCX + _silR,      avCY - _silR*0.05);
+                    ctx.lineTo(avCX + _silR*0.78, avCY - _silR*0.05);
+                    ctx.lineTo(avCX + _silR*0.78, avCY + _silR*0.92);
+                    ctx.lineTo(avCX - _silR*0.78, avCY + _silR*0.92);
+                    ctx.lineTo(avCX - _silR*0.78, avCY - _silR*0.05);
+                    ctx.lineTo(avCX - _silR,      avCY - _silR*0.05);
+                    ctx.lineTo(avCX - _silR,      avCY - _silR*0.30);
+                    ctx.lineTo(avCX - _silR*0.78, avCY - _silR*0.30);
+                }
+                ctx.closePath();
+                // 1) 填充 silhouette 暗底
+                ctx.fillStyle = isCenter ? ch.accentColor + '1a' : '#020810';
+                ctx.fill();
+                // 2) 強烈外光暈
+                if (isCenter) {
+                    ctx.save();
+                    ctx.shadowColor = ch.accentColor;
+                    ctx.shadowBlur = 18;
+                    ctx.strokeStyle = ch.accentColor;
+                    ctx.lineWidth = 3.5;
+                    ctx.stroke();
+                    ctx.restore();
+                } else {
+                    ctx.strokeStyle = '#162230';
+                    ctx.lineWidth = 1.2;
+                    ctx.stroke();
+                }
+                // 3) clip 到 silhouette 形狀，繪製內部 helmet+細節
                 ctx.clip();
                 const avScale = (avR + 2) / 10.08;
                 ctx.translate(avCX, avCY + 61.92 * avScale);

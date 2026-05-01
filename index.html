@@ -13732,18 +13732,43 @@ function drawMenu() {
             // 頭像
             const avR = Math.round(cw * 0.22);
             const avCX = cx0, avCY = y0 + Math.round(chh * 0.14);
-            ctx.fillStyle = isCenter ? ch.accentColor + '1a' : '#020810';
-            ctx.beginPath(); ctx.arc(avCX, avCY, avR + 2, 0, Math.PI * 2); ctx.fill();
-            ctx.strokeStyle = isCenter ? ch.accentColor : '#162230';
-            ctx.lineWidth = isCenter ? 2.5 : 1;
-            ctx.beginPath(); ctx.arc(avCX, avCY, avR + 2, 0, Math.PI * 2); ctx.stroke();
-            ctx.save();
-            ctx.beginPath(); ctx.arc(avCX, avCY, avR + 2, 0, Math.PI * 2); ctx.clip();
-            const avScale = (avR + 2) / 10.08;
-            ctx.translate(avCX, avCY + 61.92 * avScale);
-            ctx.scale(avScale, avScale);
-            _drawCharAvatar(0, 0, 72, ch, menuFrame + 40);
-            ctx.restore();
+            // 角色廓型獨特：alpha/india/juliet 不畫圓形外框、不裁切，讓多邊形廓型自然呈現
+            const _customSilhouette = (ch.id === 'alpha' || ch.id === 'india' || ch.id === 'juliet');
+            if (_customSilhouette) {
+                // 柔和外發光（取代圓形外框）
+                const _gAvR = avR + 16;
+                const _avGlow = ctx.createRadialGradient(avCX, avCY, 0, avCX, avCY, _gAvR);
+                _avGlow.addColorStop(0, ch.accentColor + (isCenter ? '2a' : '14'));
+                _avGlow.addColorStop(0.7, ch.accentColor + (isCenter ? '0e' : '06'));
+                _avGlow.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = _avGlow;
+                ctx.fillRect(avCX - _gAvR, avCY - _gAvR, _gAvR * 2, _gAvR * 2);
+                // 矩形 clip 比圓形大 4px：多邊形廓型可完整呈現，但仍切掉下方身體部分
+                ctx.save();
+                const _clipPad = 6;
+                ctx.beginPath();
+                ctx.rect(avCX - avR - _clipPad, avCY - avR - _clipPad, (avR + _clipPad) * 2, (avR + _clipPad) * 2);
+                ctx.clip();
+                const avScale = (avR + 2) / 10.08;
+                ctx.translate(avCX, avCY + 61.92 * avScale);
+                ctx.scale(avScale, avScale);
+                _drawCharAvatar(0, 0, 72, ch, menuFrame + 40);
+                ctx.restore();
+            } else {
+                // 既有圓形外框邏輯（其他角色）
+                ctx.fillStyle = isCenter ? ch.accentColor + '1a' : '#020810';
+                ctx.beginPath(); ctx.arc(avCX, avCY, avR + 2, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = isCenter ? ch.accentColor : '#162230';
+                ctx.lineWidth = isCenter ? 2.5 : 1;
+                ctx.beginPath(); ctx.arc(avCX, avCY, avR + 2, 0, Math.PI * 2); ctx.stroke();
+                ctx.save();
+                ctx.beginPath(); ctx.arc(avCX, avCY, avR + 2, 0, Math.PI * 2); ctx.clip();
+                const avScale = (avR + 2) / 10.08;
+                ctx.translate(avCX, avCY + 61.92 * avScale);
+                ctx.scale(avScale, avScale);
+                _drawCharAvatar(0, 0, 72, ch, menuFrame + 40);
+                ctx.restore();
+            }
 
             // 名稱
             const nameY = y0 + Math.round(chh * 0.32);

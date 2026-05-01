@@ -181,6 +181,52 @@ const SFX = {
     },
     death:         () => synth({ freq:200, freq2:30,  duration:0.60, vol:0.40, type:'sawtooth' }),
     explosion:     () => { synth({ noise:true, duration:0.6, vol:0.8 }); synth({ freq:80, freq2:20, duration:0.6, vol:0.5, type:'sawtooth' }); },
+    nukeLaunch:    () => {
+        // ECHO 戰術核彈升空：警報聲 + 火箭發射 + 上升尾音
+        synth({ freq:420, freq2:880, duration:0.35, vol:0.45, type:'square' });   // 警報拉高
+        setTimeout(() => synth({ freq:880, freq2:420, duration:0.30, vol:0.40, type:'square' }), 200); // 警報拉低
+        setTimeout(() => synth({ freq:420, freq2:880, duration:0.35, vol:0.45, type:'square' }), 450); // 警報拉高再次
+        // 火箭發射低頻巨響
+        synth({ noise:true, duration:0.50, vol:0.55 });
+        synth({ freq:60, freq2:25, duration:0.80, vol:0.60, type:'sawtooth' });
+        // 火箭升空持續呼嘯（噴射音）
+        setTimeout(() => synth({ freq:200, freq2:90, duration:0.60, vol:0.35, type:'sawtooth' }), 200);
+        setTimeout(() => synth({ freq:140, freq2:60, duration:0.40, vol:0.28, type:'sawtooth' }), 700);
+    },
+    nukeExplosion: () => {
+        // ECHO 戰術核爆：多層次毀天滅地音效
+        // 第 0ms：超低頻巨響（震耳衝擊）
+        synth({ noise:true, duration:1.5, vol:1.0 });
+        synth({ freq:50, freq2:15, duration:1.6, vol:0.90, type:'sawtooth' });
+        synth({ freq:120, freq2:30, duration:1.4, vol:0.75, type:'square' });
+        // 第 60ms：第二波爆破（中頻金屬碎裂）
+        setTimeout(() => {
+            synth({ noise:true, duration:0.8, vol:0.65 });
+            synth({ freq:300, freq2:80, duration:0.6, vol:0.55, type:'sawtooth' });
+        }, 60);
+        // 第 200ms：高頻刺耳衝擊波尖嘯
+        setTimeout(() => {
+            synth({ freq:1800, freq2:400, duration:0.40, vol:0.40, type:'square' });
+            synth({ noise:true, duration:0.50, vol:0.45 });
+        }, 200);
+        // 第 500ms：持續低頻轟鳴（蘑菇雲擴散）
+        setTimeout(() => {
+            synth({ freq:90, freq2:40, duration:1.8, vol:0.55, type:'sawtooth' });
+            synth({ noise:true, duration:1.5, vol:0.40 });
+        }, 500);
+        // 第 1200ms：餘震回聲（深沉鼓動）
+        setTimeout(() => {
+            synth({ freq:55, freq2:25, duration:1.2, vol:0.45, type:'sawtooth' });
+            synth({ noise:true, duration:0.6, vol:0.20 });
+        }, 1200);
+        setTimeout(() => {
+            synth({ freq:70, freq2:35, duration:0.9, vol:0.30, type:'sawtooth' });
+        }, 2000);
+        // 第 3000ms：遠處迴音（漸消）
+        setTimeout(() => {
+            synth({ freq:60, freq2:30, duration:0.7, vol:0.18, type:'sawtooth' });
+        }, 3000);
+    },
     jump:          () => synth({ freq:200, freq2:400, duration:0.12, vol:0.10, type:'sine' }),
     heliShoot:     () => {
         // 直升機機關砲掃射：快速機械感衝擊
@@ -2232,9 +2278,10 @@ const sentryTurrets = []; // { x, y, owner, life, fireCD, range, lastAng }
 // INDIA 醫療兵治療場
 const healZones     = []; // { x, y, owner, life, pulseT, radius, healPerPulse }
 // ECHO 戰術核彈視覺狀態
-const _nukeLaunch   = { active:false, x:0, y:0, startTime:0, duration:0 };
-const _nukeFlash    = { active:false, startTime:0, duration:0 };
-const _nukeMushroom = { active:false, x:0, startTime:0, duration:0 };
+const _nukeLaunch    = { active:false, x:0, y:0, startTime:0, duration:0 };
+const _nukeFlash     = { active:false, startTime:0, duration:0 };
+const _nukeMushroom  = { active:false, x:0, startTime:0, duration:0 };
+const _nukeShockwave = { active:false, x:0, y:0, startTime:0, duration:0 };
 
 function updateLandmines(dt, characters) {
     for (let i = landmines.length - 1; i >= 0; i--) {
@@ -2559,27 +2606,69 @@ function drawNukeMushroom(cam) {
     ctx.restore();
 }
 
+function drawNukeShockwave(cam) {
+    if (!_nukeShockwave.active) return;
+    const elapsed = Date.now() - _nukeShockwave.startTime;
+    const t = elapsed / _nukeShockwave.duration;
+    if (t >= 1) { _nukeShockwave.active = false; return; }
+    const cx = _nukeShockwave.x - cam.x;
+    const cy = _nukeShockwave.y - cam.y;
+    ctx.save();
+    // 多層衝擊波環（不同速度 + 不同顏色）
+    const rings = [
+        { speed: 1500, color: '255,255,255', width: 8 },  // 最快、最亮的純白衝擊
+        { speed: 1200, color: '255,220,120', width: 12 }, // 橘黃衝擊
+        { speed: 900,  color: '255,120,40',  width: 16 }, // 橘紅衝擊
+        { speed: 600,  color: '180,40,20',   width: 20 }, // 深紅熱浪
+    ];
+    for (const ring of rings) {
+        const r = t * ring.speed;
+        const fade = Math.max(0, 1 - t * 1.2);
+        ctx.globalAlpha = fade * 0.65;
+        ctx.strokeStyle = `rgb(${ring.color})`;
+        ctx.lineWidth = ring.width * fade;
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+}
+
 function drawNukeFlash() {
     if (!_nukeFlash.active) return;
     const elapsed = Date.now() - _nukeFlash.startTime;
     const t = elapsed / _nukeFlash.duration;
     if (t >= 1) { _nukeFlash.active = false; return; }
-    // 強烈白閃 → 漸黃 → 漸消
-    let alpha;
-    let color;
-    if (t < 0.15) {
-        alpha = 1.0;       // 全白瞬閃
+    // 多階段刺眼閃光：純白瞬閃 → 漸黃 → 橘紅熱浪殘留
+    let alpha, color;
+    if (t < 0.10) {
+        // 第一階段（0-0.10）：純白瞬閃，全螢幕刺眼
+        alpha = 1.0;
         color = '255,255,255';
-    } else if (t < 0.4) {
-        alpha = 1.0 - (t - 0.15) * 1.5;  // 從白往下降
+    } else if (t < 0.25) {
+        // 第二階段（0.10-0.25）：白閃漸消
+        alpha = 1.0 - (t - 0.10) * 4;
         color = '255,255,255';
+    } else if (t < 0.50) {
+        // 第三階段（0.25-0.50）：橘黃熱浪
+        alpha = 0.55 - (t - 0.25) * 1.5;
+        color = '255,180,80';
     } else {
-        alpha = Math.max(0, (1 - t) * 0.8);  // 後段橘黃殘留
-        color = '255,200,120';
+        // 第四階段（0.50-1.00）：紅色熱浪餘暉
+        alpha = Math.max(0, (1 - t) * 0.45);
+        color = '255,80,40';
     }
     ctx.save();
     ctx.fillStyle = `rgba(${color},${alpha})`;
     ctx.fillRect(0, 0, GW, GH);
+    // 邊緣 vignette（中央暗 → 外側亮，加強閃光的核心感）
+    if (t < 0.30) {
+        const _vAlpha = (1 - t / 0.30) * 0.4;
+        const _vGrad = ctx.createRadialGradient(GW/2, GH/2, 0, GW/2, GH/2, Math.max(GW, GH) * 0.7);
+        _vGrad.addColorStop(0, 'rgba(255,255,255,0)');
+        _vGrad.addColorStop(0.6, `rgba(255,200,120,${_vAlpha * 0.4})`);
+        _vGrad.addColorStop(1, `rgba(255,80,40,${_vAlpha})`);
+        ctx.fillStyle = _vGrad;
+        ctx.fillRect(0, 0, GW, GH);
+    }
     ctx.restore();
 }
 
@@ -5106,24 +5195,49 @@ class Player extends Character {
                 _nukeLaunch.startTime = Date.now();
                 _nukeLaunch.duration = 1200;
                 floatingTexts.push({ x:this.x, y:this.y-110, text:'☢ 核彈升空！', life:1.5, color:'#ff44ff', big:true });
-                triggerShake(4, 300);
-                if (SFX.explosion) SFX.explosion();
-                // 2. 1.2 秒後爆炸（全屏白閃 + 蘑菇雲 + 全清）
+                triggerShake(6, 600);
+                // 警報 + 火箭發射音
+                if (SFX.nukeLaunch) SFX.nukeLaunch();
+                else if (SFX.explosion) SFX.explosion();
+                // 2. 1.2 秒後爆炸（全屏白閃 + 蘑菇雲 + 全清 + 餘震）
                 setTimeout(() => {
                     if (!game || game.state !== 'playing' || _player.dead) return;
                     _nukeLaunch.active = false;
-                    // 全屏刺眼白閃 (1500ms)
+                    // 全屏刺眼白閃 (2000ms - 加長)
                     _nukeFlash.active = true;
                     _nukeFlash.startTime = Date.now();
-                    _nukeFlash.duration = 1500;
-                    // 蘑菇雲 (4000ms 漸消)
+                    _nukeFlash.duration = 2000;
+                    // 蘑菇雲 (5000ms 漸消 - 加長)
                     _nukeMushroom.active = true;
                     _nukeMushroom.x = _player.x;
                     _nukeMushroom.startTime = Date.now();
-                    _nukeMushroom.duration = 4000;
-                    // 劇烈震盪
-                    triggerShake(40, 1500);
-                    if (SFX.explosion) { SFX.explosion(); setTimeout(() => SFX.explosion(), 80); setTimeout(() => SFX.explosion(), 180); }
+                    _nukeMushroom.duration = 5000;
+                    // 衝擊波環（地面外擴）
+                    _nukeShockwave.active = true;
+                    _nukeShockwave.x = _player.x;
+                    _nukeShockwave.y = _player.y - 30;
+                    _nukeShockwave.startTime = Date.now();
+                    _nukeShockwave.duration = 1800;
+                    // ── 多階段震盪（初擊 + 持續 + 餘震）──
+                    triggerShake(60, 800);    // 初擊：超強衝擊波
+                    setTimeout(() => triggerShake(35, 1200), 800);  // 持續低頻震動
+                    setTimeout(() => triggerShake(20, 800), 2000);  // 餘震 1
+                    setTimeout(() => triggerShake(12, 600), 3000);  // 餘震 2
+                    setTimeout(() => triggerShake(6, 400), 4000);   // 餘震 3
+                    // 多層次毀天滅地音效
+                    if (SFX.nukeExplosion) SFX.nukeExplosion();
+                    else if (SFX.explosion) { SFX.explosion(); setTimeout(() => SFX.explosion(), 80); setTimeout(() => SFX.explosion(), 180); }
+                    // 大量爆破粒子（地面噴發）
+                    spawnParticles(_player.x, _player.y - 40, 120, { color:'#ffff80', speed:18, decay:0.02, size:6, gravity:-0.08, upBias:2.0 });
+                    spawnParticles(_player.x, _player.y - 40, 80,  { color:'#ff8800', speed:14, decay:0.025, size:5 });
+                    spawnParticles(_player.x, _player.y - 40, 60,  { color:'#ff4400', speed:10, decay:0.03, size:4 });
+                    spawnParticles(_player.x, _player.y - 40, 40,  { color:'#ffffff', speed:8, decay:0.04, size:3 });
+                    // 第二波粒子（300ms 後）
+                    setTimeout(() => {
+                        if (!game || game.state !== 'playing') return;
+                        spawnParticles(_player.x, _player.y - 100, 50, { color:'#ffaa44', speed:12, decay:0.03, size:5, gravity:-0.05 });
+                        spawnParticles(_player.x, _player.y - 100, 40, { color:'#ff6622', speed:10, decay:0.035, size:4 });
+                    }, 300);
                     // 大範圍清場：玩家前後 1500px 內所有敵人
                     const R = 1500;
                     let killCount = 0;
@@ -10664,6 +10778,7 @@ class Game {
         drawGhostBeam(cam);               // CHARLIE E 蓄力光束（粒子上層）
         drawBossOverlay(this.bots, cam);  // Boss 特效（在粒子上層）
         drawNukeLaunch(cam);              // ECHO E 核彈升空
+        drawNukeShockwave(cam);           // ECHO E 衝擊波環
         drawNukeMushroom(cam);            // ECHO E 蘑菇雲
         drawFloatingTexts(cam);
 

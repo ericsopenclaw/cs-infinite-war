@@ -13013,6 +13013,139 @@ function _drawCharAvatar(sx, sy, h, ch, frame) {
     ctx.fillStyle = '#222';
     ctx.fillRect(armL_x2 - h*0.025, armL_y2 - h*0.015, h*0.05, h*0.04);
 
+    // ── 角色專屬身體配件（每角色獨特裝備）──
+    const _cid_body = ch.id || 'alpha';
+    const _bc_a = ch.accentColor || '#88aaff';
+    const _bc_belt = ch.beltColor || '#111108';
+    const _torsoTopY = neckY + bob * 0.3;
+    const _torsoH = hipY - neckY;
+    const _torsoMid = _torsoTopY + _torsoH * 0.5;
+
+    if (_cid_body === 'alpha') {
+        // 隊長：肩膀三道金色軍階槓 + 領章
+        ctx.fillStyle = '#ffd700';
+        for (let _i = 0; _i < 3; _i++) {
+            ctx.fillRect(sx + h*0.10 + _i*h*0.020, _torsoTopY + h*0.015, h*0.015, h*0.025);
+        }
+        // 領章金邊
+        ctx.fillStyle = '#ffd700';
+        ctx.fillRect(sx - h*0.04, _torsoTopY - h*0.005, h*0.08, h*0.012);
+    }
+    else if (_cid_body === 'bravo') {
+        // 重裝：背心加大鋼板 + 額外側板
+        ctx.fillStyle = '#5a4030';
+        ctx.fillRect(sx - h*0.18, _torsoTopY + _torsoH*0.20, h*0.06, _torsoH*0.40);
+        ctx.fillRect(sx + h*0.12, _torsoTopY + _torsoH*0.20, h*0.06, _torsoH*0.40);
+        ctx.strokeStyle = '#000'; ctx.lineWidth = 0.6;
+        ctx.strokeRect(sx - h*0.18, _torsoTopY + _torsoH*0.20, h*0.06, _torsoH*0.40);
+        ctx.strokeRect(sx + h*0.12, _torsoTopY + _torsoH*0.20, h*0.06, _torsoH*0.40);
+        // 中央霰彈帶（黃色子彈排列）
+        ctx.fillStyle = '#aa8822';
+        for (let _i = 0; _i < 4; _i++) {
+            ctx.fillRect(sx - h*0.10 + _i*h*0.05, _torsoTopY + _torsoH*0.10, h*0.04, h*0.025);
+        }
+    }
+    else if (_cid_body === 'charlie') {
+        // 狙擊：背後狙擊槍身（從肩到腰的長條）
+        ctx.fillStyle = '#3a3a2a';
+        ctx.fillRect(sx - h*0.22, _torsoTopY - h*0.05, h*0.06, _torsoH*0.95);
+        ctx.fillStyle = '#222';
+        ctx.fillRect(sx - h*0.21, _torsoTopY + _torsoH*0.15, h*0.04, h*0.04);  // 瞄準鏡
+        // 隱身斗篷邊（雙肩飄帶）
+        ctx.fillStyle = _bc + 'aa';
+        ctx.fillRect(sx - h*0.20, _torsoTopY + h*0.005, h*0.04, _torsoH*0.30);
+        ctx.fillRect(sx + h*0.16, _torsoTopY + h*0.005, h*0.04, _torsoH*0.30);
+    }
+    else if (_cid_body === 'delta') {
+        // 急速先鋒：紅色斜帶（肩到腰的速度感）
+        ctx.fillStyle = '#cc2244';
+        ctx.beginPath();
+        ctx.moveTo(sx - h*0.13, _torsoTopY + h*0.015);
+        ctx.lineTo(sx - h*0.10, _torsoTopY + h*0.000);
+        ctx.lineTo(sx + h*0.13, _torsoTopY + _torsoH*0.45);
+        ctx.lineTo(sx + h*0.10, _torsoTopY + _torsoH*0.50);
+        ctx.closePath(); ctx.fill();
+    }
+    else if (_cid_body === 'echo') {
+        // 爆破專家：胸前 4 顆手榴彈
+        for (let _i = 0; _i < 4; _i++) {
+            const _gx = sx - h*0.10 + (_i % 2) * h*0.20;
+            const _gy = _torsoTopY + _torsoH*0.15 + Math.floor(_i / 2) * h*0.10;
+            ctx.fillStyle = '#3a4a2a';
+            ctx.beginPath(); ctx.arc(_gx, _gy, h*0.030, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#888';
+            ctx.fillRect(_gx - h*0.005, _gy - h*0.040, h*0.010, h*0.012);
+        }
+    }
+    else if (_cid_body === 'foxtrot') {
+        // 刀鋒衛士：背後長刀鞘（斜背）
+        ctx.fillStyle = '#1a1408';
+        ctx.beginPath();
+        ctx.moveTo(sx - h*0.20, _torsoTopY - h*0.05);
+        ctx.lineTo(sx - h*0.16, _torsoTopY - h*0.05);
+        ctx.lineTo(sx + h*0.10, _torsoTopY + _torsoH*0.95);
+        ctx.lineTo(sx + h*0.06, _torsoTopY + _torsoH*0.95);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = _bc_a; ctx.lineWidth = 0.8;
+        ctx.stroke();
+        // 刀柄（金屬）
+        ctx.fillStyle = '#aa8800';
+        ctx.fillRect(sx - h*0.22, _torsoTopY - h*0.10, h*0.06, h*0.06);
+    }
+    else if (_cid_body === 'golf') {
+        // 影幽特工：胸前消音器手槍輪廓 + 隱形電路紋
+        ctx.fillStyle = '#0a1a18';
+        ctx.fillRect(sx - h*0.08, _torsoTopY + _torsoH*0.18, h*0.16, h*0.04);
+        ctx.fillStyle = _bc_a + '66';
+        for (let _i = 0; _i < 5; _i++) {
+            ctx.fillRect(sx - h*0.10 + _i*h*0.04, _torsoTopY + _torsoH*0.40, h*0.025, h*0.005);
+        }
+    }
+    else if (_cid_body === 'hotel') {
+        // 空襲指揮官：飛行員氧氣管（從喉部繞下）+ 翅膀肩章
+        ctx.strokeStyle = '#3a4a5a'; ctx.lineWidth = h*0.030;
+        ctx.beginPath();
+        ctx.moveTo(sx, _torsoTopY - h*0.02);
+        ctx.quadraticCurveTo(sx - h*0.12, _torsoTopY + h*0.10, sx - h*0.10, _torsoTopY + _torsoH*0.45);
+        ctx.stroke();
+        // 翅膀肩章
+        ctx.fillStyle = '#ffd700';
+        ctx.beginPath();
+        ctx.moveTo(sx - h*0.13, _torsoTopY + h*0.010);
+        ctx.lineTo(sx + h*0.00, _torsoTopY + h*0.010);
+        ctx.lineTo(sx - h*0.06, _torsoTopY + h*0.030);
+        ctx.closePath(); ctx.fill();
+    }
+    else if (_cid_body === 'india') {
+        // 戰場醫療兵：胸前大紅十字 + 醫療包
+        ctx.fillStyle = '#dd1828';
+        ctx.fillRect(sx - h*0.025, _torsoTopY + h*0.030, h*0.050, h*0.080);
+        ctx.fillRect(sx - h*0.060, _torsoTopY + h*0.055, h*0.120, h*0.030);
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 0.6;
+        ctx.strokeRect(sx - h*0.025, _torsoTopY + h*0.030, h*0.050, h*0.080);
+        ctx.strokeRect(sx - h*0.060, _torsoTopY + h*0.055, h*0.120, h*0.030);
+        // 腰帶醫療包（白底紅十字）
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(sx + h*0.10, _torsoTopY + _torsoH*0.78, h*0.06, h*0.05);
+        ctx.fillStyle = '#dd1828';
+        ctx.fillRect(sx + h*0.125, _torsoTopY + _torsoH*0.785, h*0.010, h*0.040);
+        ctx.fillRect(sx + h*0.115, _torsoTopY + _torsoH*0.798, h*0.030, h*0.012);
+    }
+    else if (_cid_body === 'juliet') {
+        // 工程兵：腰部工具帶（扳手 + 螺絲起子）
+        ctx.fillStyle = '#888';
+        ctx.fillRect(sx - h*0.16, _torsoTopY + _torsoH*0.78, h*0.04, h*0.10);
+        ctx.fillStyle = '#aa6622';
+        ctx.fillRect(sx + h*0.12, _torsoTopY + _torsoH*0.78, h*0.04, h*0.10);
+        ctx.strokeStyle = '#000'; ctx.lineWidth = 0.5;
+        ctx.strokeRect(sx - h*0.16, _torsoTopY + _torsoH*0.78, h*0.04, h*0.10);
+        ctx.strokeRect(sx + h*0.12, _torsoTopY + _torsoH*0.78, h*0.04, h*0.10);
+        // 胸前 J 標識
+        ctx.fillStyle = _bc_a;
+        ctx.fillRect(sx - h*0.020, _torsoTopY + h*0.040, h*0.010, h*0.040);
+        ctx.fillRect(sx - h*0.040, _torsoTopY + h*0.070, h*0.040, h*0.010);
+    }
+
     // ── 頭部（使用共用角色頭部函式）──
     const hY = headY + bob * 0.3;
     const vp = 0.75 + Math.sin(t * 2.8) * 0.25;

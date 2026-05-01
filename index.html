@@ -2128,8 +2128,11 @@ function updateBullets(characters) {
 
 function drawMines(cam) {
     const t = Date.now();
+    const _vMaxX = GW / ZOOM, _vMaxY = GH / ZOOM;
     for (const m of mines) {
         const sx = m.x - cam.x, sy = m.y - cam.y;
+        // 視窗外早跳
+        if (sx < -20 || sx > _vMaxX + 20 || sy < -20 || sy > _vMaxY + 20) continue;
         // 外圈
         ctx.beginPath();
         ctx.arc(sx, sy, 8, 0, Math.PI * 2);
@@ -2397,8 +2400,10 @@ function explodeLandmine(m, characters) {
     }
 }
 function drawLandmines(cam) {
+    const _vMaxX = GW / ZOOM, _vMaxY = GH / ZOOM;
     landmines.forEach(m => {
         const x = m.x - cam.x, y = m.y - cam.y;
+        if (x < -20 || x > _vMaxX + 20 || y < -20 || y > _vMaxY + 20) return; // 視窗外早跳
         ctx.fillStyle = m.armed ? '#665533' : '#333';
         ctx.fillRect(x - 9, y - 4, 18, 6);
         ctx.fillStyle = m.armed ? '#998855' : '#555';
@@ -2459,8 +2464,10 @@ function updateSentryTurrets(dt, characters) {
     }
 }
 function drawSentryTurrets(cam) {
+    const _vMaxX = GW / ZOOM, _vMaxY = GH / ZOOM;
     sentryTurrets.forEach(t => {
         const x = t.x - cam.x, y = t.y - cam.y;
+        if (x < -40 || x > _vMaxX + 40 || y < -40 || y > _vMaxY + 40) return; // 視窗外早跳
         // 底座
         ctx.fillStyle = '#444433';
         ctx.fillRect(x - 13, y - 3, 26, 5);
@@ -2519,8 +2526,11 @@ function updateHealZones(dt, allies, player) {
     }
 }
 function drawHealZones(cam) {
+    const _vMaxX = GW / ZOOM, _vMaxY = GH / ZOOM;
     healZones.forEach(z => {
         const x = z.x - cam.x, y = z.y - cam.y;
+        // 視窗外早跳（含 radius 邊界）
+        if (x + z.radius < 0 || x - z.radius > _vMaxX || y + z.radius < 0 || y - z.radius > _vMaxY) return;
         const lifePct = Math.max(0, z.life / 5000);
         const pulse = 0.7 + 0.3 * Math.sin(Date.now() * 0.008);
         ctx.save();
@@ -2552,12 +2562,16 @@ function updateFloatingTexts() {
     if (floatingTexts.length > 60) floatingTexts.splice(0, floatingTexts.length - 60);
 }
 function drawFloatingTexts(cam) {
+    const _vMaxX = GW / ZOOM, _vMaxY = GH / ZOOM;
     floatingTexts.forEach(ft => {
+        const fx = ft.x - cam.x, fy = ft.y - cam.y;
+        // 視窗外早跳（floating text 通常在角色頭上飄，超出視窗就看不到了）
+        if (fx < -80 || fx > _vMaxX + 80 || fy < -40 || fy > _vMaxY + 40) return;
         ctx.globalAlpha = Math.min(ft.life, 1.0);
         ctx.fillStyle = ft.color;
         ctx.font = ft.big ? 'bold 28px Courier New' : 'bold 16px Courier New';
         ctx.textAlign = 'center';
-        ctx.fillText(ft.text, ft.x - cam.x, ft.y - cam.y);
+        ctx.fillText(ft.text, fx, fy);
     });
     ctx.globalAlpha = 1;
 }
@@ -2864,10 +2878,13 @@ function updateGrenades(characters) {
     }
 }
 function drawGrenades(cam) {
+    const _vMaxX = GW / ZOOM, _vMaxY = GH / ZOOM;
     grenades.forEach(g => {
+        const gx = g.x - cam.x, gy = g.y - cam.y;
+        if (gx < -20 || gx > _vMaxX + 20 || gy < -20 || gy > _vMaxY + 20) return; // 視窗外早跳
         ctx.fillStyle = '#555';
         ctx.beginPath();
-        ctx.arc(g.x - cam.x, g.y - cam.y, 6, 0, Math.PI * 2);
+        ctx.arc(gx, gy, 6, 0, Math.PI * 2);
         ctx.fill();
         // 閃爍引信
         if (g.fuse < 60 && Math.floor(g.fuse / 8) % 2 === 0) {
@@ -7366,15 +7383,14 @@ function _drawSceneBuildings(cam, vW, vH, groundSY, scene, alpha) {
         ctx.fillStyle = scene.bldColor;
         for (let i = 0; i < 16; i++) {
             const bx = ((i * 220 - cam.x * 0.22 + 3000) % (vW + 500) + vW + 500) % (vW + 500) - 100;
-            const dh = 50 + (i * 41 % 80);
             const dw = 120 + (i * 63 % 100);
-            // 沙丘弧形
+            if (bx + dw < 0 || bx > vW) continue; // 視窗外早跳
+            const dh = 50 + (i * 41 % 80);
             ctx.beginPath();
             ctx.moveTo(bx, groundSY);
             ctx.quadraticCurveTo(bx + dw * 0.5, groundSY - dh, bx + dw, groundSY);
             ctx.closePath();
             ctx.fill();
-            // 廢牆
             if (i % 3 === 0) {
                 const wx = bx + dw * 0.3, wh = 30 + (i * 17 % 40), ww = 12 + (i * 7 % 20);
                 ctx.fillRect(wx, groundSY - wh, ww, wh);
@@ -7385,11 +7401,10 @@ function _drawSceneBuildings(cam, vW, vH, groundSY, scene, alpha) {
         ctx.fillStyle = scene.bldColor;
         for (let i = 0; i < 20; i++) {
             const tx = ((i * 160 - cam.x * 0.20 + 2000) % (vW + 400) + vW + 400) % (vW + 400) - 80;
-            const th = 100 + (i * 47 % 120);
             const tw = 36 + (i * 31 % 40);
-            // 樹幹
+            if (tx + tw < 0 || tx > vW) continue; // 視窗外早跳
+            const th = 100 + (i * 47 % 120);
             ctx.fillRect(tx + tw * 0.4, groundSY - th * 0.4, tw * 0.2, th * 0.4);
-            // 三層樹冠（等腰三角形）
             for (let layer = 0; layer < 3; layer++) {
                 const ly = groundSY - th * (0.35 + layer * 0.25);
                 const lw = tw * (1 - layer * 0.22);
@@ -7404,17 +7419,17 @@ function _drawSceneBuildings(cam, vW, vH, groundSY, scene, alpha) {
     } else if (sIdx2 === 3) {
         // 工業：工廠 + 煙囪
         ctx.fillStyle = scene.bldColor;
+        const _glowStr3 = scene.bldGlow.replace(',0.15)', ',0.3)');
         for (let i = 0; i < 14; i++) {
             const bx = ((i * 210 - cam.x * 0.19 + 4000) % (vW + 400) + vW + 400) % (vW + 400) - 100;
-            const bh = 70 + (i * 43 % 100);
             const bw = 60 + (i * 29 % 70);
+            if (bx + bw < 0 || bx > vW) continue; // 視窗外早跳
+            const bh = 70 + (i * 43 % 100);
             ctx.fillRect(bx, groundSY - bh, bw, bh);
-            // 煙囪
             const chimneyX = bx + bw * 0.7;
             const chimneyH = bh + 30 + (i * 13 % 40);
             ctx.fillRect(chimneyX, groundSY - chimneyH, 12, chimneyH);
-            // 窗戶（工廠風格）
-            ctx.fillStyle = scene.bldGlow.replace('rgba(', 'rgba(').replace(',0.15)', ',0.3)');
+            ctx.fillStyle = _glowStr3;
             for (let wy = groundSY - bh + 12; wy < groundSY - 10; wy += 22) {
                 ctx.fillRect(bx + 8, wy, 10, 10);
                 if (bw > 50) ctx.fillRect(bx + bw - 20, wy, 10, 10);
@@ -7426,10 +7441,10 @@ function _drawSceneBuildings(cam, vW, vH, groundSY, scene, alpha) {
         ctx.fillStyle = scene.bldColor;
         for (let i = 0; i < 18; i++) {
             const bx = ((i * 195 - cam.x * 0.17 + 5000) % (vW + 400) + vW + 400) % (vW + 400) - 80;
-            const bh = 60 + (i * 37 % 90);
             const bw = 35 + (i * 51 % 55);
+            if (bx + bw + 5 < 0 || bx - 5 > vW) continue; // 視窗外早跳
+            const bh = 60 + (i * 37 % 90);
             ctx.fillRect(bx, groundSY - bh, bw, bh);
-            // 雪頂
             ctx.fillStyle = 'rgba(220,240,255,0.7)';
             ctx.beginPath();
             ctx.moveTo(bx - 5, groundSY - bh);
@@ -7437,7 +7452,6 @@ function _drawSceneBuildings(cam, vW, vH, groundSY, scene, alpha) {
             ctx.lineTo(bx + bw + 5, groundSY - bh);
             ctx.closePath();
             ctx.fill();
-            // 冰柱
             ctx.fillStyle = 'rgba(180,220,250,0.5)';
             for (let ic = 0; ic < 3; ic++) {
                 const ix = bx + bw * (0.2 + ic * 0.3);
@@ -7454,13 +7468,13 @@ function _drawSceneBuildings(cam, vW, vH, groundSY, scene, alpha) {
     } else {
         // 場景 0（城市）& fallback：標準建築
         ctx.fillStyle = scene.bldColor;
+        const glowStr = scene.bldGlow;
         for (let i = 0; i < 20; i++) {
             const bldX = ((i * 200 - cam.x * 0.18 + 5000) % (vW + 400) + vW + 400) % (vW + 400) - 200;
-            const bldH = 80 + (i * 37 % 120);
             const bldW = 40 + (i * 23 % 60);
+            if (bldX + bldW < 0 || bldX > vW) continue; // 視窗外早跳（連窗戶內迴圈一起省）
+            const bldH = 80 + (i * 37 % 120);
             ctx.fillRect(bldX, groundSY - bldH, bldW, bldH);
-            // 窗戶
-            const glowStr = scene.bldGlow;
             ctx.fillStyle = glowStr;
             for (let wy = groundSY - bldH + 10; wy < groundSY - 10; wy += 18) {
                 for (let wx = bldX + 5; wx < bldX + bldW - 8; wx += 12) {

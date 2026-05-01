@@ -1623,9 +1623,13 @@ function updateTracers() {
     }
 }
 function drawTracers(cam) {
+    const _vMaxX = GW / ZOOM, _vMaxY = GH / ZOOM;
     tracers.forEach(t => {
         const sx1 = t.x1 - cam.x, sy1 = t.y1 - cam.y;
         const sx2 = t.x2 - cam.x, sy2 = t.y2 - cam.y;
+        // 視窗外早跳（兩端都在視窗外則跳）
+        if ((sx1 < 0 && sx2 < 0) || (sx1 > _vMaxX && sx2 > _vMaxX) ||
+            (sy1 < 0 && sy2 < 0) || (sy1 > _vMaxY && sy2 > _vMaxY)) return;
         // 外層光暈（寬、低透明度）
         ctx.globalAlpha = t.life * 0.2;
         ctx.strokeStyle = t.color; ctx.lineWidth = 5;
@@ -1661,14 +1665,18 @@ function updateExplosions() {
     }
 }
 function drawExplosions(cam) {
+    const _vMaxX = GW / ZOOM, _vMaxY = GH / ZOOM;
     explosions.forEach(e => {
-        const grad = ctx.createRadialGradient(e.x - cam.x, e.y - cam.y, 0, e.x - cam.x, e.y - cam.y, e.r);
+        const _ex = e.x - cam.x, _ey = e.y - cam.y;
+        // 視窗外早跳（含半徑判定）
+        if (_ex + e.r < 0 || _ex - e.r > _vMaxX || _ey + e.r < 0 || _ey - e.r > _vMaxY) return;
+        const grad = ctx.createRadialGradient(_ex, _ey, 0, _ex, _ey, e.r);
         grad.addColorStop(0, `rgba(255,255,200,${e.life})`);
         grad.addColorStop(0.4, `rgba(255,120,0,${e.life * 0.8})`);
         grad.addColorStop(1, `rgba(60,60,60,0)`);
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(e.x - cam.x, e.y - cam.y, e.r, 0, Math.PI * 2);
+        ctx.arc(_ex, _ey, e.r, 0, Math.PI * 2);
         ctx.fill();
     });
 }
@@ -6386,11 +6394,13 @@ function drawBackground(cam, distM) {
     // ── 遠景山脈 (parallax 0.08x) ──
     const mtnCol = lc(S.mtnColor, SN.mtnColor);
     ctx.fillStyle = mtnCol;
-    for (let i = 0; i < 14; i++) {
-        const baseX = i * 400;
+    // 山脈數量 14→9 + 視窗外早跳（性能優化）
+    for (let i = 0; i < 9; i++) {
+        const baseX = i * 480;
         const mx = ((baseX - cam.x * 0.08) % (vW + 500) + vW + 500) % (vW + 500) - 100;
-        const mh = 160 + Math.sin(i * 1.7 + sIdx) * 70;
         const mw = 260 + i * 18;
+        if (mx + mw < 0 || mx > vW) continue;  // 視窗外早跳
+        const mh = 160 + Math.sin(i * 1.7 + sIdx) * 70;
         ctx.beginPath();
         ctx.moveTo(mx, groundSY - mh);
         ctx.lineTo(mx + mw * 0.5, groundSY - mh * 1.35);
@@ -6410,19 +6420,20 @@ function drawBackground(cam, distM) {
     // Draw scene B buildings (alpha = blend, only when transitioning)
     if (blend > 0.01) _drawSceneBuildings(cam, vW, vH, groundSY, SN, blend);
 
-    // ── 雲層 (3 視差層) ──
+    // ── 雲層 (3 視差層，數量減半 + 視窗外早跳) ──
     const cloudDefs = [
-        { speed:0.15, y:70,  scale:1.3, alpha:0.10, count:6 },
-        { speed:0.25, y:130, scale:0.8, alpha:0.07, count:8 },
-        { speed:0.40, y:190, scale:0.55,alpha:0.05, count:10 },
+        { speed:0.15, y:70,  scale:1.3, alpha:0.10, count:4 },
+        { speed:0.25, y:130, scale:0.8, alpha:0.07, count:5 },
+        { speed:0.40, y:190, scale:0.55,alpha:0.05, count:6 },
     ];
     cloudDefs.forEach(cl => {
         ctx.fillStyle = `rgba(200,220,255,${cl.alpha})`;
         for (let i = 0; i < cl.count; i++) {
             const seed = i * 137.5;
             const cx2 = ((seed * 3 - cam.x * cl.speed) % (vW + 600) + vW + 600) % (vW + 600) - 100;
-            const cy2 = cam.y + cl.y + Math.sin(seed) * 28;
             const w   = (110 + seed % 80) * cl.scale;
+            if (cx2 + w < 0 || cx2 - w > vW) continue;  // 視窗外早跳
+            const cy2 = cam.y + cl.y + Math.sin(seed) * 28;
             const h   = (28  + seed % 18) * cl.scale;
             ctx.beginPath();
             ctx.ellipse(cx2, cy2, w, h, 0, 0, Math.PI * 2);

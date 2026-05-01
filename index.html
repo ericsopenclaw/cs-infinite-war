@@ -11382,35 +11382,115 @@ class Game {
 
                     // 行背景
                     if (isCurrentRank && scoreAnimT >= 1) {
-                        // 最終停留的軍階：持續高亮（多層底色 + 漸層）
+                        // 最終停留的軍階：持續高亮（多層底色 + 雙向漸層）
                         const _curBgGrad = ctx.createLinearGradient(LP_X + 6, ry, LP_X + LP_W - 12, ry);
-                        _curBgGrad.addColorStop(0, r.color + '40');
-                        _curBgGrad.addColorStop(0.5, r.color + '22');
-                        _curBgGrad.addColorStop(1, r.color + '08');
+                        _curBgGrad.addColorStop(0, r.color + '50');
+                        _curBgGrad.addColorStop(0.5, r.color + '32');
+                        _curBgGrad.addColorStop(1, r.color + '12');
                         ctx.fillStyle = _curBgGrad;
                         ctx.fillRect(LP_X + 6, ry, LP_W - 12, rkRowH - 1);
-                        // 左右雙色彩條
+                        // 上下發光邊
+                        ctx.fillStyle = r.color + '88';
+                        ctx.fillRect(LP_X + 6, ry, LP_W - 12, 1);
+                        ctx.fillRect(LP_X + 6, ry + rkRowH - 2, LP_W - 12, 1);
+                        // 左右雙色彩條（加粗）
                         ctx.fillStyle = r.color;
-                        ctx.fillRect(LP_X + 6, ry, 4, rkRowH - 1);
-                        ctx.fillStyle = r.color + 'aa';
-                        ctx.fillRect(LP_X + LP_W - 10, ry, 4, rkRowH - 1);
-                        // 脈動掃描線（橫掃）
-                        const _pulseT = (Date.now() % 2400) / 2400;
-                        const _pulseX = LP_X + 6 + (LP_W - 12) * _pulseT;
-                        const _pulseGrad = ctx.createLinearGradient(_pulseX - 30, 0, _pulseX + 30, 0);
-                        _pulseGrad.addColorStop(0, 'rgba(255,255,255,0)');
-                        _pulseGrad.addColorStop(0.5, r.color + '66');
-                        _pulseGrad.addColorStop(1, 'rgba(255,255,255,0)');
-                        ctx.fillStyle = _pulseGrad;
-                        ctx.fillRect(LP_X + 6, ry, LP_W - 12, rkRowH - 1);
+                        ctx.fillRect(LP_X + 6, ry, 5, rkRowH - 1);
+                        ctx.fillStyle = r.color + 'cc';
+                        ctx.fillRect(LP_X + LP_W - 11, ry, 5, rkRowH - 1);
+                        // 雙向脈動掃描線（左→右 + 右→左）
+                        const _pulseT1 = (Date.now() % 2400) / 2400;
+                        const _pulseT2 = ((Date.now() + 1200) % 2400) / 2400;
+                        [
+                            { t: _pulseT1, dir: 1 },
+                            { t: 1 - _pulseT2, dir: -1 },
+                        ].forEach(({ t, dir }) => {
+                            const _pulseX = LP_X + 6 + (LP_W - 12) * t;
+                            const _pulseGrad = ctx.createLinearGradient(_pulseX - 36, 0, _pulseX + 36, 0);
+                            _pulseGrad.addColorStop(0, 'rgba(255,255,255,0)');
+                            _pulseGrad.addColorStop(0.5, r.color + '88');
+                            _pulseGrad.addColorStop(1, 'rgba(255,255,255,0)');
+                            ctx.fillStyle = _pulseGrad;
+                            ctx.fillRect(LP_X + 6, ry, LP_W - 12, rkRowH - 1);
+                        });
                     } else if (isBeingSwept) {
-                        // 正在掃過：明亮閃光
-                        ctx.fillStyle = 'rgba(255,255,200,0.16)';
+                        // 正在掃過：明亮閃光（金色 + 邊框閃爍）
+                        ctx.fillStyle = 'rgba(255,255,200,0.22)';
                         ctx.fillRect(LP_X + 6, ry, LP_W - 12, rkRowH - 1);
+                        ctx.strokeStyle = '#ffee88'; ctx.lineWidth = 0.8;
+                        ctx.strokeRect(LP_X + 6.5, ry + 0.5, LP_W - 13, rkRowH - 2);
                     } else if (isLitUp) {
-                        // 已亮過但非當前：微淡背景
-                        ctx.fillStyle = r.color + '08';
+                        // 已亮過但非當前：微淡漸層背景
+                        const _litBg = ctx.createLinearGradient(LP_X + 6, 0, LP_X + LP_W - 12, 0);
+                        _litBg.addColorStop(0, r.color + '14');
+                        _litBg.addColorStop(1, r.color + '04');
+                        ctx.fillStyle = _litBg;
                         ctx.fillRect(LP_X + 6, ry, LP_W - 12, rkRowH - 1);
+                    }
+
+                    // ── 中段連結線（在中文軍階名與英文軍階名之間填充）──
+                    // 用以視覺化每階的層級進度，避免大片空白無意義
+                    {
+                        const _connX1 = LP_X + 78;            // 連結線起點（中文後）
+                        const _connX2 = LP_X + LP_W - 96;     // 連結線終點（英文前）
+                        const _connY  = ry + Math.floor(rkRowH / 2);
+                        const _connW  = _connX2 - _connX1;
+                        if (_connW > 20) {
+                            if (isCurrentRank && scoreAnimT >= 1) {
+                                // 當前軍階：流動 chevron 動畫（>>> 從左向右流動）
+                                const _flowOff = ((Date.now() * 0.06) % 16);
+                                ctx.save();
+                                ctx.fillStyle = r.color;
+                                ctx.shadowColor = r.color; ctx.shadowBlur = 5;
+                                ctx.font = 'bold 9px Courier New';
+                                ctx.textAlign = 'left';
+                                for (let _fx = _connX1 + _flowOff - 16; _fx < _connX2; _fx += 16) {
+                                    if (_fx + 6 < _connX1 || _fx > _connX2 - 4) continue;
+                                    const _fade = Math.min(1,
+                                        Math.min((_fx - _connX1) / 12, (_connX2 - _fx) / 12, 1));
+                                    ctx.globalAlpha = la * rkA * _fade * 0.85;
+                                    ctx.fillText('▸', _fx, _connY + 4);
+                                }
+                                ctx.restore();
+                                // 底層光帶
+                                const _curLineGrad = ctx.createLinearGradient(_connX1, 0, _connX2, 0);
+                                _curLineGrad.addColorStop(0, 'rgba(0,0,0,0)');
+                                _curLineGrad.addColorStop(0.5, r.color + '44');
+                                _curLineGrad.addColorStop(1, 'rgba(0,0,0,0)');
+                                ctx.strokeStyle = _curLineGrad; ctx.lineWidth = 1.2;
+                                ctx.beginPath(); ctx.moveTo(_connX1, _connY); ctx.lineTo(_connX2, _connY); ctx.stroke();
+                            } else if (isLitUp) {
+                                // 已通過：實線漸層（從左色到右淡）
+                                const _litLineGrad = ctx.createLinearGradient(_connX1, 0, _connX2, 0);
+                                _litLineGrad.addColorStop(0, r.color + 'aa');
+                                _litLineGrad.addColorStop(1, r.color + '22');
+                                ctx.strokeStyle = _litLineGrad; ctx.lineWidth = 1.5;
+                                ctx.beginPath(); ctx.moveTo(_connX1, _connY); ctx.lineTo(_connX2, _connY); ctx.stroke();
+                                // 中段小圓點裝飾
+                                ctx.fillStyle = r.color + '88';
+                                for (let _dx = _connX1 + 8; _dx < _connX2; _dx += 14) {
+                                    ctx.beginPath(); ctx.arc(_dx, _connY, 1.2, 0, Math.PI*2); ctx.fill();
+                                }
+                            } else if (isBeingSwept) {
+                                // 正在掃過：閃白光（從左到右）
+                                const _swT = scoreAnimT;
+                                const _swX = _connX1 + (_connX2 - _connX1) * (_swT % 1);
+                                ctx.strokeStyle = r.color + '99'; ctx.lineWidth = 1.4;
+                                ctx.setLineDash([3, 3]);
+                                ctx.beginPath(); ctx.moveTo(_connX1, _connY); ctx.lineTo(_connX2, _connY); ctx.stroke();
+                                ctx.setLineDash([]);
+                                ctx.fillStyle = '#fff';
+                                ctx.shadowColor = r.color; ctx.shadowBlur = 8;
+                                ctx.beginPath(); ctx.arc(_swX, _connY, 2.5, 0, Math.PI*2); ctx.fill();
+                                ctx.shadowBlur = 0;
+                            } else {
+                                // 未達：暗色虛線（兩段虛線）
+                                ctx.strokeStyle = '#1a1410'; ctx.lineWidth = 0.8;
+                                ctx.setLineDash([2, 4]);
+                                ctx.beginPath(); ctx.moveTo(_connX1, _connY); ctx.lineTo(_connX2, _connY); ctx.stroke();
+                                ctx.setLineDash([]);
+                            }
+                        }
                     }
 
                     // ── 階梯節點（軌道上的小圓點，標示已通過 / 當前 / 未達）──

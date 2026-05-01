@@ -12459,96 +12459,120 @@ function _drawCharHeadDetail(sx, hY, r, cid, c, f, vp) {
     const ac = c.accentColor || '#00ddff';
 
     if (cid === 'alpha') {
-        // ── ALPHA 突擊隊長：六角戰術盔 + V 字下顎甲 + 寬橫眉甲 + 隊長星徽 + boom mic ──
-        // 1. 六角頭盔輪廓（特色：明顯有別於 IRONSIDE/JULIET 的圓形）
-        ctx.fillStyle = hc; ctx.strokeStyle = '#0a1208'; ctx.lineWidth = Math.max(1.4, r*0.14);
+        // ── ALPHA 突擊隊長：紅色傘兵貝雷帽 + 戰術眼罩 + 露出的下顎與短鬚 + 雪茄 ──
+        // 1. 露出的臉頰/下顎（皮膚色）— 比一般兵看得到肉
+        ctx.fillStyle = '#d4a47a';
         ctx.beginPath();
-        ctx.moveTo(sx - r*0.55, hY - r*0.95);   // 頂左
-        ctx.lineTo(sx + r*0.55, hY - r*0.95);   // 頂右
-        ctx.lineTo(sx + r*0.92, hY - r*0.45);   // 右上斜
-        ctx.lineTo(sx + r*0.92, hY + r*0.15);   // 右側
-        ctx.lineTo(sx + r*0.62, hY + r*0.55);   // 右下斜（顎角）
-        ctx.lineTo(sx + r*0.25, hY + r*0.92);   // 右下顎尖
-        ctx.lineTo(sx,           hY + r*0.98);  // 下顎中
-        ctx.lineTo(sx - r*0.25, hY + r*0.92);   // 左下顎尖
-        ctx.lineTo(sx - r*0.62, hY + r*0.55);   // 左下斜
-        ctx.lineTo(sx - r*0.92, hY + r*0.15);   // 左側
-        ctx.lineTo(sx - r*0.92, hY - r*0.45);   // 左上斜
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        // 2. 頂部高光面（橄欖綠帶）
-        ctx.fillStyle = '#5a7060';
-        ctx.beginPath();
-        ctx.moveTo(sx - r*0.50, hY - r*0.90);
-        ctx.lineTo(sx + r*0.50, hY - r*0.90);
-        ctx.lineTo(sx + r*0.40, hY - r*0.74);
-        ctx.lineTo(sx - r*0.40, hY - r*0.74);
+        ctx.arc(sx, hY + r*0.05, r*0.85, Math.PI*0.10, Math.PI*0.90);
+        ctx.lineTo(sx - r*0.85*Math.cos(Math.PI*0.10), hY + r*0.05 + r*0.85*Math.sin(Math.PI*0.10));
         ctx.closePath(); ctx.fill();
-        // 3. 雙側護耳塊
-        ctx.fillStyle = '#1a2018';
-        ctx.fillRect(sx - r*0.96, hY - r*0.10, r*0.18, r*0.40);
-        ctx.fillRect(sx + r*0.78, hY - r*0.10, r*0.18, r*0.40);
-        // 4. 寬橫眉甲（青色長帶，跨越整個頭盔上半 — 隊長識別）
-        ctx.fillStyle = ac;
+        // 臉頰陰影
+        ctx.fillStyle = '#a87a52';
+        ctx.fillRect(sx - r*0.78, hY + r*0.50, r*1.56, r*0.08);
+        // 2. 紅色傘兵貝雷帽（傾斜戴在頭頂偏右側 — 標誌性軍官造型）
+        ctx.fillStyle = '#aa1818';
         ctx.beginPath();
-        ctx.moveTo(sx - r*0.85, hY - r*0.55);
-        ctx.lineTo(sx + r*0.85, hY - r*0.55);
-        ctx.lineTo(sx + r*0.85, hY - r*0.32);
-        ctx.lineTo(sx - r*0.85, hY - r*0.32);
-        ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#0a1208';
-        ctx.fillRect(sx - r*0.85, hY - r*0.32, r*1.70, r*0.04);
-        // 5. 隊長五角星徽（前額中央，白色實心）
-        ctx.fillStyle = '#fff';
+        // 帽子主體（橢圓 — 從左上往右下傾斜）
+        ctx.ellipse(sx - r*0.10, hY - r*0.55, r*1.00, r*0.45, -0.25, 0, Math.PI*2);
+        ctx.fill();
+        ctx.strokeStyle = '#5a0808'; ctx.lineWidth = Math.max(1, r*0.08);
+        ctx.stroke();
+        // 帽身陰影（下半部加深）
+        ctx.fillStyle = '#7a1010';
+        ctx.beginPath();
+        ctx.ellipse(sx - r*0.10, hY - r*0.40, r*0.95, r*0.18, -0.25, 0, Math.PI);
+        ctx.fill();
+        // 帽沿黑色帶（繞頭一圈）
+        ctx.fillStyle = '#1a0808';
+        ctx.fillRect(sx - r*0.95, hY - r*0.30, r*1.90, r*0.10);
+        // 帽子徽章（前方中央 — 圓形隊長徽 + 五角星）
+        ctx.fillStyle = '#ffd700';
+        ctx.beginPath(); ctx.arc(sx + r*0.30, hY - r*0.65, r*0.18, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#aa1818';
         ctx.beginPath();
         for (let si = 0; si < 10; si++) {
             const _ang = -Math.PI/2 + si * Math.PI/5;
-            const _rad = (si % 2 === 0) ? r*0.16 : r*0.07;
-            const _px  = sx + Math.cos(_ang) * _rad;
-            const _py  = hY - r*0.45 + Math.sin(_ang) * _rad;
+            const _rad = (si % 2 === 0) ? r*0.13 : r*0.05;
+            const _px  = sx + r*0.30 + Math.cos(_ang) * _rad;
+            const _py  = hY - r*0.65 + Math.sin(_ang) * _rad;
             if (si === 0) ctx.moveTo(_px, _py); else ctx.lineTo(_px, _py);
         }
         ctx.closePath(); ctx.fill();
-        // 6. V 字面甲（下顎黑色多邊形）
-        ctx.fillStyle = '#0a1208';
+        // 帽子右側下垂角（傘兵帽特色）
+        ctx.fillStyle = '#aa1818';
         ctx.beginPath();
-        ctx.moveTo(sx - r*0.62, hY + r*0.30);
-        ctx.lineTo(sx + r*0.62, hY + r*0.30);
-        ctx.lineTo(sx + r*0.55, hY + r*0.55);
-        ctx.lineTo(sx + r*0.20, hY + r*0.85);
-        ctx.lineTo(sx - r*0.20, hY + r*0.85);
-        ctx.lineTo(sx - r*0.55, hY + r*0.55);
+        ctx.moveTo(sx + r*0.85, hY - r*0.50);
+        ctx.quadraticCurveTo(sx + r*1.05, hY - r*0.20, sx + r*0.92, hY + r*0.05);
+        ctx.lineTo(sx + r*0.78, hY - r*0.10);
         ctx.closePath(); ctx.fill();
-        // 面甲呼吸柵格
-        ctx.strokeStyle = '#3a4438'; ctx.lineWidth = Math.max(0.5, r*0.05);
-        for (let gi = 0; gi < 3; gi++) {
-            const _gy = hY + r*0.45 + gi * r*0.10;
-            ctx.beginPath(); ctx.moveTo(sx - r*0.20, _gy); ctx.lineTo(sx + r*0.20, _gy); ctx.stroke();
-        }
-        // 7. 雙橫護目鏡（細長橫條 — 不同於 IRONSIDE 橢圓 / JULIET 雙方鏡）
-        ctx.fillStyle = '#000';
-        ctx.fillRect(sx - r*0.62, hY - r*0.10, r*1.24, r*0.28);
-        ctx.fillStyle = vc;
-        ctx.fillRect(sx - r*0.58, hY - r*0.06, r*1.16, r*0.20);
-        ctx.fillStyle = '#000';
-        ctx.fillRect(sx - r*0.04, hY - r*0.10, r*0.08, r*0.28);
-        // 鏡面高光
-        ctx.fillStyle = 'rgba(255,255,255,0.55)';
-        ctx.fillRect(sx - r*0.50, hY - r*0.02, r*0.16, r*0.05);
-        ctx.fillRect(sx + r*0.32, hY - r*0.02, r*0.16, r*0.05);
-        // 8. boom mic + 耳麥圓盤
-        ctx.fillStyle = '#181c10';
-        ctx.beginPath(); ctx.arc(sx + r*0.85, hY + r*0.18, r*0.15, 0, Math.PI*2); ctx.fill();
-        ctx.strokeStyle = ac; ctx.lineWidth = Math.max(0.5, r*0.05);
-        ctx.beginPath(); ctx.arc(sx + r*0.85, hY + r*0.18, r*0.15, 0, Math.PI*2); ctx.stroke();
+        // 3. 戰術眼罩（橫過雙眼的黑色長條 — 標誌性 spec ops 風）
+        ctx.fillStyle = '#0a0a0a';
+        ctx.fillRect(sx - r*0.78, hY - r*0.18, r*1.56, r*0.20);
+        // 眼罩青色光（科技感）
         ctx.fillStyle = ac;
-        ctx.beginPath(); ctx.arc(sx + r*0.85, hY + r*0.18, r*0.05, 0, Math.PI*2); ctx.fill();
-        ctx.strokeStyle = '#3a4438'; ctx.lineWidth = Math.max(0.6, r*0.06);
+        ctx.fillRect(sx - r*0.74, hY - r*0.14, r*1.48, r*0.05);
+        // 雙眼小亮點（眼罩內透出）
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(sx - r*0.30, hY - r*0.10, r*0.04, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx + r*0.30, hY - r*0.10, r*0.04, 0, Math.PI*2); ctx.fill();
+        // 4. 鼻樑陰影
+        ctx.fillStyle = 'rgba(60,30,10,0.4)';
         ctx.beginPath();
-        ctx.moveTo(sx + r*0.78, hY + r*0.30);
-        ctx.quadraticCurveTo(sx + r*0.62, hY + r*0.65, sx + r*0.30, hY + r*0.72);
+        ctx.moveTo(sx - r*0.04, hY + r*0.04);
+        ctx.lineTo(sx + r*0.04, hY + r*0.04);
+        ctx.lineTo(sx, hY + r*0.30);
+        ctx.closePath(); ctx.fill();
+        // 5. 短鬚（嘴巴上方/下方 — 軍官氣質）
+        ctx.fillStyle = '#3a2818';
+        // 上唇短鬚
+        ctx.fillRect(sx - r*0.20, hY + r*0.32, r*0.40, r*0.08);
+        // 鬢角（兩側）
+        ctx.fillRect(sx - r*0.55, hY + r*0.10, r*0.06, r*0.30);
+        ctx.fillRect(sx + r*0.49, hY + r*0.10, r*0.06, r*0.30);
+        // 下巴鬍渣（散點）
+        ctx.fillStyle = 'rgba(60,40,30,0.6)';
+        for (let bi = 0; bi < 8; bi++) {
+            const _bx = sx + (Math.sin(bi*1.7) - 0.5) * r*0.7;
+            const _by = hY + r*0.55 + Math.cos(bi*1.7) * r*0.10;
+            ctx.beginPath(); ctx.arc(_bx, _by, r*0.025, 0, Math.PI*2); ctx.fill();
+        }
+        // 6. 嘴 — 緊抿的線條（堅毅感）
+        ctx.strokeStyle = '#2a1808'; ctx.lineWidth = Math.max(0.6, r*0.06);
+        ctx.beginPath();
+        ctx.moveTo(sx - r*0.18, hY + r*0.50);
+        ctx.lineTo(sx + r*0.18, hY + r*0.50);
         ctx.stroke();
-        ctx.fillStyle = '#181c10';
-        ctx.beginPath(); ctx.arc(sx + r*0.30, hY + r*0.72, r*0.06, 0, Math.PI*2); ctx.fill();
+        // 7. 雪茄（從嘴角斜出 — 標誌性軍官道具）
+        ctx.fillStyle = '#5a3818';
+        ctx.beginPath();
+        ctx.moveTo(sx + r*0.18, hY + r*0.48);
+        ctx.lineTo(sx + r*0.55, hY + r*0.42);
+        ctx.lineTo(sx + r*0.55, hY + r*0.50);
+        ctx.lineTo(sx + r*0.18, hY + r*0.55);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#3a2410'; ctx.lineWidth = Math.max(0.4, r*0.04);
+        ctx.stroke();
+        // 雪茄頭（紅色火光）
+        ctx.fillStyle = '#ff4400';
+        ctx.beginPath(); ctx.arc(sx + r*0.55, hY + r*0.46, r*0.05, 0, Math.PI*2); ctx.fill();
+        ctx.shadowColor = '#ff8800'; ctx.shadowBlur = 4;
+        ctx.fillStyle = '#ffaa44';
+        ctx.beginPath(); ctx.arc(sx + r*0.55, hY + r*0.46, r*0.025, 0, Math.PI*2); ctx.fill();
+        ctx.shadowBlur = 0;
+        // 雪茄煙
+        ctx.strokeStyle = 'rgba(180,180,180,0.4)'; ctx.lineWidth = Math.max(0.5, r*0.05);
+        ctx.beginPath();
+        ctx.moveTo(sx + r*0.55, hY + r*0.42);
+        ctx.quadraticCurveTo(sx + r*0.65, hY + r*0.20, sx + r*0.60, hY - r*0.05);
+        ctx.stroke();
+        // 8. 隊長肩章/領章（最下方一條金色橫帶）
+        ctx.fillStyle = '#ffd700';
+        ctx.fillRect(sx - r*0.55, hY + r*0.78, r*1.10, r*0.12);
+        // 領章中央三道金條（隊長三槓）
+        ctx.fillStyle = '#aa1818';
+        for (let li = 0; li < 3; li++) {
+            ctx.fillRect(sx - r*0.40 + li*r*0.30, hY + r*0.81, r*0.20, r*0.06);
+        }
 
     } else if (cid === 'bravo') {
         // ── BRAVO 重裝衝鋒：厚重頭盔 + 面罩 + 鉚釘 ──
@@ -12787,143 +12811,240 @@ function _drawCharHeadDetail(sx, hY, r, cid, c, f, vp) {
         ctx.beginPath(); ctx.arc(sx - hR*0.55, hY + hR*0.75, r*0.1, 0, Math.PI*2); ctx.fill();
 
     } else if (cid === 'india') {
-        // ── IRONSIDE 戰場醫療兵：圓拱醫療盔 + 鳥喙式呼吸面罩（廓型獨特） ──
-        // 1. 上半圓拱頭盔 + 下方梯形面罩（一體式輪廓 — 與 ALPHA 六角、JULIET 方型對比）
-        ctx.fillStyle = hc; ctx.strokeStyle = '#5a4838'; ctx.lineWidth = Math.max(1.4, r*0.14);
+        // ── IRONSIDE 戰場醫療兵：白色手術帽 + 紅十字 + 露出眉眼 + 醫療口罩 + 聽診器 ──
+        // 1. 露出的臉部（皮膚色 — 從眉頭到嘴上方都看得到）
+        ctx.fillStyle = '#e8c8a8';
         ctx.beginPath();
-        // 圓拱（左下起，順時針）
-        ctx.moveTo(sx - r*0.92, hY + r*0.20);
-        ctx.quadraticCurveTo(sx - r*0.92, hY - r*1.05, sx, hY - r*1.00);
-        ctx.quadraticCurveTo(sx + r*0.92, hY - r*1.05, sx + r*0.92, hY + r*0.20);
-        // 鳥喙面罩（從圓拱底部往外撐開 — 形成「梨型/燒瓶」廓型）
-        ctx.lineTo(sx + r*1.02, hY + r*0.50);
-        ctx.lineTo(sx + r*0.78, hY + r*0.95);
-        ctx.lineTo(sx + r*0.30, hY + r*1.05);
-        ctx.lineTo(sx - r*0.30, hY + r*1.05);
-        ctx.lineTo(sx - r*0.78, hY + r*0.95);
-        ctx.lineTo(sx - r*1.02, hY + r*0.50);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        // 2. 頭盔頂部高光（暗示圓拱）
-        ctx.fillStyle = 'rgba(255,255,255,0.5)';
-        ctx.beginPath();
-        ctx.ellipse(sx - r*0.30, hY - r*0.75, r*0.30, r*0.10, -0.3, 0, Math.PI*2);
+        ctx.arc(sx, hY - r*0.05, r*0.85, 0, Math.PI*2);
         ctx.fill();
-        // 3. 頭盔/面罩交界帶（深色橫條 — 強化分區）
-        ctx.fillStyle = '#3a2c1c';
-        ctx.fillRect(sx - r*0.92, hY + r*0.18, r*1.84, r*0.06);
-        // 4. 大紅十字（在圓拱頂部 — 不是面罩 — 醫療辨識）
+        // 臉部陰影（下半臉稍暗）
+        ctx.fillStyle = 'rgba(180,140,90,0.30)';
+        ctx.beginPath();
+        ctx.arc(sx, hY - r*0.05, r*0.85, 0, Math.PI);
+        ctx.fill();
+        // 2. 白色手術帽（覆蓋頭頂前半部 — 像浴帽形狀）
+        ctx.fillStyle = '#f8f4ec';
+        ctx.beginPath();
+        ctx.moveTo(sx - r*0.92, hY - r*0.10);
+        ctx.quadraticCurveTo(sx - r*0.95, hY - r*1.05, sx, hY - r*1.00);
+        ctx.quadraticCurveTo(sx + r*0.95, hY - r*1.05, sx + r*0.92, hY - r*0.10);
+        // 帽緣下擺（橫過額頭）
+        ctx.lineTo(sx + r*0.85, hY - r*0.05);
+        ctx.lineTo(sx - r*0.85, hY - r*0.05);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#a89880'; ctx.lineWidth = Math.max(1, r*0.10);
+        ctx.stroke();
+        // 帽緣陰影帶
+        ctx.fillStyle = '#d8c8b0';
+        ctx.fillRect(sx - r*0.85, hY - r*0.10, r*1.70, r*0.06);
+        // 3. 帽前大紅十字（醫療辨識 — 佔帽身正面 60%）
         ctx.fillStyle = '#dd1828';
-        ctx.fillRect(sx - r*0.18, hY - r*0.85, r*0.36, r*0.70);   // 縱
-        ctx.fillRect(sx - r*0.50, hY - r*0.50, r*1.00, r*0.36);   // 橫
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(0.7, r*0.07);
-        ctx.strokeRect(sx - r*0.18, hY - r*0.85, r*0.36, r*0.70);
-        ctx.strokeRect(sx - r*0.50, hY - r*0.50, r*1.00, r*0.36);
-        ctx.fillStyle = '#ff5566';
-        ctx.fillRect(sx - r*0.13, hY - r*0.80, r*0.10, r*0.16);
-        // 5. 雙圓眼（鳥喙面罩上方左右兩顆 — 獨特生物感，類似瘟疫醫生）
-        const _eyeY = hY + r*0.32;
-        [-r*0.40, r*0.40].forEach(_dx => {
-            // 眼眶外環（金屬框）
-            ctx.fillStyle = '#0a0a06';
-            ctx.beginPath(); ctx.arc(sx + _dx, _eyeY, r*0.22, 0, Math.PI*2); ctx.fill();
-            ctx.strokeStyle = '#5a4838'; ctx.lineWidth = Math.max(0.6, r*0.06);
-            ctx.beginPath(); ctx.arc(sx + _dx, _eyeY, r*0.22, 0, Math.PI*2); ctx.stroke();
-            // 鏡片（暖橘玻璃）
-            ctx.fillStyle = vc;
-            ctx.beginPath(); ctx.arc(sx + _dx, _eyeY, r*0.16, 0, Math.PI*2); ctx.fill();
-            // 鏡片高光
-            ctx.fillStyle = 'rgba(255,255,255,0.65)';
-            ctx.beginPath(); ctx.arc(sx + _dx - r*0.06, _eyeY - r*0.06, r*0.05, 0, Math.PI*2); ctx.fill();
+        ctx.fillRect(sx - r*0.18, hY - r*0.85, r*0.36, r*0.65);   // 縱
+        ctx.fillRect(sx - r*0.50, hY - r*0.55, r*1.00, r*0.30);   // 橫
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(0.6, r*0.06);
+        ctx.strokeRect(sx - r*0.18, hY - r*0.85, r*0.36, r*0.65);
+        ctx.strokeRect(sx - r*0.50, hY - r*0.55, r*1.00, r*0.30);
+        // 4. 雙眉毛（黑色短弧 — 顯示專注神情）
+        ctx.strokeStyle = '#3a2810'; ctx.lineWidth = Math.max(0.8, r*0.08);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sx - r*0.45, hY + r*0.05);
+        ctx.quadraticCurveTo(sx - r*0.30, hY - r*0.02, sx - r*0.15, hY + r*0.05);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(sx + r*0.15, hY + r*0.05);
+        ctx.quadraticCurveTo(sx + r*0.30, hY - r*0.02, sx + r*0.45, hY + r*0.05);
+        ctx.stroke();
+        // 5. 雙眼（黑色圓點 + 白色高光 — 大眼專注感）
+        [-r*0.30, r*0.30].forEach(_dx => {
+            // 眼白
+            ctx.fillStyle = '#fff';
+            ctx.beginPath(); ctx.ellipse(sx + _dx, hY + r*0.18, r*0.14, r*0.10, 0, 0, Math.PI*2); ctx.fill();
+            // 瞳孔
+            ctx.fillStyle = '#1a1208';
+            ctx.beginPath(); ctx.arc(sx + _dx, hY + r*0.18, r*0.06, 0, Math.PI*2); ctx.fill();
+            // 高光
+            ctx.fillStyle = '#fff';
+            ctx.beginPath(); ctx.arc(sx + _dx + r*0.02, hY + r*0.16, r*0.02, 0, Math.PI*2); ctx.fill();
         });
-        // 6. 鼻樑連接條（雙眼之間）
-        ctx.fillStyle = '#5a4838';
-        ctx.fillRect(sx - r*0.18, hY + r*0.28, r*0.36, r*0.08);
-        // 7. 中央呼吸器（鳥喙正中下方圓形濾罐）
-        ctx.fillStyle = '#3a2c1c'; ctx.strokeStyle = '#1a1208'; ctx.lineWidth = Math.max(0.5, r*0.06);
-        ctx.beginPath(); ctx.arc(sx, hY + r*0.78, r*0.20, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-        ctx.strokeStyle = '#888'; ctx.lineWidth = Math.max(0.4, r*0.04);
-        ctx.beginPath(); ctx.arc(sx, hY + r*0.78, r*0.13, 0, Math.PI*2); ctx.stroke();
-        ctx.beginPath(); ctx.arc(sx, hY + r*0.78, r*0.07, 0, Math.PI*2); ctx.stroke();
-        // 8. 面罩中央小紅十字（呼吸器下方）
+        // 6. 鼻子（小三角陰影 — 在面罩上方）
+        ctx.fillStyle = 'rgba(150,100,60,0.4)';
+        ctx.beginPath();
+        ctx.moveTo(sx - r*0.05, hY + r*0.30);
+        ctx.lineTo(sx + r*0.05, hY + r*0.30);
+        ctx.lineTo(sx, hY + r*0.45);
+        ctx.closePath(); ctx.fill();
+        // 7. 醫療口罩（白色 — 從鼻樑下方覆蓋到下巴 — 標誌性醫護用品）
+        ctx.fillStyle = '#f0f8fc';
+        ctx.beginPath();
+        ctx.moveTo(sx - r*0.65, hY + r*0.42);
+        ctx.quadraticCurveTo(sx, hY + r*0.32, sx + r*0.65, hY + r*0.42);
+        ctx.lineTo(sx + r*0.55, hY + r*0.95);
+        ctx.lineTo(sx - r*0.55, hY + r*0.95);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#a8b8c0'; ctx.lineWidth = Math.max(0.5, r*0.05);
+        ctx.stroke();
+        // 口罩中央小紅十字（醫療辨識）
         ctx.fillStyle = '#cc2233';
-        ctx.fillRect(sx - r*0.04, hY + r*0.55, r*0.08, r*0.14);
-        ctx.fillRect(sx - r*0.10, hY + r*0.59, r*0.20, r*0.06);
+        ctx.fillRect(sx - r*0.06, hY + r*0.55, r*0.12, r*0.22);
+        ctx.fillRect(sx - r*0.16, hY + r*0.62, r*0.32, r*0.08);
+        // 口罩繩（從耳朵延伸）
+        ctx.strokeStyle = '#a0a8b0'; ctx.lineWidth = Math.max(0.5, r*0.05);
+        ctx.beginPath();
+        ctx.moveTo(sx - r*0.65, hY + r*0.42);
+        ctx.quadraticCurveTo(sx - r*0.80, hY + r*0.30, sx - r*0.78, hY + r*0.10);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(sx + r*0.65, hY + r*0.42);
+        ctx.quadraticCurveTo(sx + r*0.80, hY + r*0.30, sx + r*0.78, hY + r*0.10);
+        ctx.stroke();
+        // 8. 聽診器（圍在脖子上 — 標誌性醫師道具）
+        // 聽診器管（U 形繞頸）
+        ctx.strokeStyle = '#2a2a2a'; ctx.lineWidth = Math.max(1.0, r*0.10);
+        ctx.beginPath();
+        ctx.moveTo(sx - r*0.55, hY + r*0.85);
+        ctx.quadraticCurveTo(sx - r*0.65, hY + r*1.05, sx - r*0.30, hY + r*1.10);
+        ctx.lineTo(sx + r*0.30, hY + r*1.10);
+        ctx.quadraticCurveTo(sx + r*0.65, hY + r*1.05, sx + r*0.55, hY + r*0.85);
+        ctx.stroke();
+        // 聽診器圓盤（中央前胸位置）
+        ctx.fillStyle = '#888';
+        ctx.beginPath(); ctx.arc(sx, hY + r*1.10, r*0.13, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#cccccc';
+        ctx.beginPath(); ctx.arc(sx, hY + r*1.10, r*0.09, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#444';
+        ctx.beginPath(); ctx.arc(sx, hY + r*1.10, r*0.04, 0, Math.PI*2); ctx.fill();
 
     } else if (cid === 'juliet') {
-        // ── JULIET 工程兵：方形硬式工程帽 + 凸出帽簷 + 焊接面甲（廓型獨特）──
-        // 1. 整體輪廓：方形硬殼帽 + 寬伸帽簷 + 下方梯形焊接面甲（與 ALPHA 六角、IRONSIDE 圓拱對比）
-        ctx.fillStyle = hc; ctx.strokeStyle = '#3a2808'; ctx.lineWidth = Math.max(1.4, r*0.14);
+        // ── JULIET 工程兵：黃色硬式工程帽 + 護目鏡上推到帽簷 + 露出粗眉鬚臉 + 扳手雪茄 ──
+        // 1. 露出的臉部（粗獷工人皮膚 — 帶一點曬黑）
+        ctx.fillStyle = '#c89868';
         ctx.beginPath();
-        // 帽頂方形（兩側微內收）
-        ctx.moveTo(sx - r*0.78, hY - r*0.95);   // 左上
-        ctx.lineTo(sx + r*0.78, hY - r*0.95);   // 右上
-        ctx.lineTo(sx + r*0.85, hY - r*0.50);   // 右側下落
-        // 帽簷向外凸出（左右兩翼）
-        ctx.lineTo(sx + r*1.00, hY - r*0.50);
-        ctx.lineTo(sx + r*1.00, hY - r*0.20);
-        ctx.lineTo(sx + r*0.85, hY - r*0.20);
-        // 焊接面甲（梯形向下收）
-        ctx.lineTo(sx + r*0.78, hY + r*0.95);
-        ctx.lineTo(sx + r*0.30, hY + r*1.00);
-        ctx.lineTo(sx - r*0.30, hY + r*1.00);
-        ctx.lineTo(sx - r*0.78, hY + r*0.95);
-        ctx.lineTo(sx - r*0.85, hY - r*0.20);
-        // 左帽簷
-        ctx.lineTo(sx - r*1.00, hY - r*0.20);
-        ctx.lineTo(sx - r*1.00, hY - r*0.50);
-        ctx.lineTo(sx - r*0.85, hY - r*0.50);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        // 2. 帽頂深黃陰影帶（暗示厚度）
+        ctx.arc(sx, hY + r*0.05, r*0.85, 0, Math.PI*2);
+        ctx.fill();
+        // 2. 黃色工程硬帽（覆蓋頭頂上半，圓拱形）
+        ctx.fillStyle = hc;
+        ctx.beginPath();
+        ctx.moveTo(sx - r*0.92, hY - r*0.10);
+        ctx.quadraticCurveTo(sx - r*0.95, hY - r*1.05, sx, hY - r*1.00);
+        ctx.quadraticCurveTo(sx + r*0.95, hY - r*1.05, sx + r*0.92, hY - r*0.10);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#3a2808'; ctx.lineWidth = Math.max(1.2, r*0.12);
+        ctx.stroke();
+        // 帽頂深黃陰影
         ctx.fillStyle = '#b88810';
-        ctx.fillRect(sx - r*0.74, hY - r*0.92, r*1.48, r*0.20);
-        // 3. 帽頂中央三條黑色防滑紋
-        ctx.fillStyle = '#241808';
-        [-r*0.36, -r*0.04, r*0.28].forEach(dx => {
-            ctx.fillRect(sx + dx, hY - r*0.92, r*0.10, r*0.50);
+        ctx.beginPath();
+        ctx.moveTo(sx - r*0.85, hY - r*0.30);
+        ctx.quadraticCurveTo(sx, hY - r*0.45, sx + r*0.85, hY - r*0.30);
+        ctx.lineTo(sx + r*0.85, hY - r*0.10);
+        ctx.lineTo(sx - r*0.85, hY - r*0.10);
+        ctx.closePath(); ctx.fill();
+        // 帽身中央三條防滑紋
+        ctx.strokeStyle = '#241808'; ctx.lineWidth = Math.max(0.8, r*0.08);
+        ctx.lineCap = 'round';
+        [-r*0.30, 0, r*0.30].forEach(dx => {
+            ctx.beginPath();
+            ctx.moveTo(sx + dx, hY - r*0.95);
+            ctx.lineTo(sx + dx, hY - r*0.20);
+            ctx.stroke();
         });
-        // 4. 帽簷下緣深色加粗條（強化分區）
-        ctx.fillStyle = '#3a2808';
-        ctx.fillRect(sx - r*1.00, hY - r*0.22, r*2.00, r*0.04);
-        // 5. 大「J」標識（帽身正面 — 黑底黃字框）
-        ctx.fillStyle = '#181208';
-        ctx.fillRect(sx - r*0.30, hY - r*0.55, r*0.60, r*0.30);
-        ctx.strokeStyle = ac; ctx.lineWidth = Math.max(0.6, r*0.06);
-        ctx.strokeRect(sx - r*0.30, hY - r*0.55, r*0.60, r*0.30);
-        // J 字（fillRect 拼）
-        ctx.fillStyle = ac;
-        ctx.fillRect(sx + r*0.04, hY - r*0.50, r*0.10, r*0.20);
-        ctx.fillRect(sx - r*0.16, hY - r*0.32, r*0.30, r*0.08);
-        ctx.fillRect(sx - r*0.16, hY - r*0.40, r*0.10, r*0.10);
-        // 6. 焊接面甲視窗（黑底黃綠玻璃條 — 一條長橫窗，與 ALPHA 雙橫條形成對比）
-        ctx.fillStyle = '#0a0a06';
-        ctx.fillRect(sx - r*0.70, hY + r*0.18, r*1.40, r*0.28);
-        ctx.fillStyle = vc;
-        ctx.fillRect(sx - r*0.65, hY + r*0.22, r*1.30, r*0.20);
-        // 焊接面甲鉚釘（4 角）
-        ctx.fillStyle = '#888';
-        [[-r*0.66,r*0.22],[r*0.66,r*0.22],[-r*0.66,r*0.42],[r*0.66,r*0.42]].forEach(([_dx,_dy]) => {
-            ctx.beginPath(); ctx.arc(sx + _dx, hY + _dy, r*0.04, 0, Math.PI*2); ctx.fill();
-        });
-        // 視窗高光
-        ctx.fillStyle = 'rgba(255,255,255,0.55)';
-        ctx.fillRect(sx - r*0.55, hY + r*0.25, r*0.30, r*0.05);
-        // 7. 面甲下半（深黃工業面板）
+        // 3. 帽簷（帽底凸出橫向 — 雙翼）
         ctx.fillStyle = '#a87810';
-        ctx.fillRect(sx - r*0.62, hY + r*0.50, r*1.24, r*0.45);
-        ctx.strokeStyle = '#3a2808'; ctx.lineWidth = Math.max(0.5, r*0.05);
-        ctx.strokeRect(sx - r*0.62, hY + r*0.50, r*1.24, r*0.45);
-        // 8. 下巴呼吸器（中央圓形濾罐 + 雙黑色導氣孔）
-        ctx.fillStyle = '#3a2c1c'; ctx.strokeStyle = '#1a1208'; ctx.lineWidth = Math.max(0.5, r*0.05);
-        ctx.beginPath(); ctx.arc(sx, hY + r*0.78, r*0.15, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#181208';
-        [-r*0.06, r*0.06].forEach(_dx => {
-            ctx.beginPath(); ctx.arc(sx + _dx, hY + r*0.78, r*0.04, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(sx - r*1.00, hY - r*0.10);
+        ctx.lineTo(sx + r*1.00, hY - r*0.10);
+        ctx.lineTo(sx + r*0.92, hY + r*0.02);
+        ctx.lineTo(sx - r*0.92, hY + r*0.02);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#3a2808'; ctx.lineWidth = Math.max(0.6, r*0.06);
+        ctx.stroke();
+        // 4. 焊接護目鏡（推到帽簷上方 — 標誌性工程師「推上去」造型，保留視覺特徵）
+        // 護目鏡黑色帶（橫過帽身正面）
+        ctx.fillStyle = '#1a1208';
+        ctx.fillRect(sx - r*0.70, hY - r*0.50, r*1.40, r*0.10);
+        // 雙圓鏡片（推上去後在帽身正面看到的兩顆綠玻璃眼）
+        [-r*0.35, r*0.35].forEach(_dx => {
+            ctx.fillStyle = '#0a0a06';
+            ctx.beginPath(); ctx.arc(sx + _dx, hY - r*0.45, r*0.20, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = vc;
+            ctx.beginPath(); ctx.arc(sx + _dx, hY - r*0.45, r*0.15, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.55)';
+            ctx.beginPath(); ctx.arc(sx + _dx - r*0.05, hY - r*0.50, r*0.04, 0, Math.PI*2); ctx.fill();
         });
-        // 雙側板螺絲
+        // 護目鏡綁帶（繞到頭後）
+        ctx.strokeStyle = '#1a1208'; ctx.lineWidth = Math.max(0.7, r*0.07);
+        ctx.beginPath();
+        ctx.moveTo(sx - r*0.55, hY - r*0.45);
+        ctx.lineTo(sx - r*0.92, hY - r*0.45);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(sx + r*0.55, hY - r*0.45);
+        ctx.lineTo(sx + r*0.92, hY - r*0.45);
+        ctx.stroke();
+        // 5. 雙粗眉（黑色濃眉 — 工人剛毅感）
+        ctx.fillStyle = '#241808';
+        ctx.fillRect(sx - r*0.55, hY + r*0.10, r*0.32, r*0.08);
+        ctx.fillRect(sx + r*0.23, hY + r*0.10, r*0.32, r*0.08);
+        // 6. 雙眼（小黑點 — 銳利眼神）
+        ctx.fillStyle = '#1a1208';
+        ctx.beginPath(); ctx.arc(sx - r*0.30, hY + r*0.22, r*0.06, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx + r*0.30, hY + r*0.22, r*0.06, 0, Math.PI*2); ctx.fill();
+        // 眼睛高光
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(sx - r*0.28, hY + r*0.20, r*0.02, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx + r*0.32, hY + r*0.20, r*0.02, 0, Math.PI*2); ctx.fill();
+        // 7. 鼻子（明顯的工人鼻 — 大塊三角陰影）
+        ctx.fillStyle = 'rgba(120,80,40,0.5)';
+        ctx.beginPath();
+        ctx.moveTo(sx - r*0.10, hY + r*0.32);
+        ctx.lineTo(sx + r*0.10, hY + r*0.32);
+        ctx.lineTo(sx + r*0.08, hY + r*0.55);
+        ctx.lineTo(sx - r*0.08, hY + r*0.55);
+        ctx.closePath(); ctx.fill();
+        // 8. 大鬍子（覆蓋下半臉 — 工程師鬍鬚標誌）
+        ctx.fillStyle = '#3a2810';
+        ctx.beginPath();
+        ctx.moveTo(sx - r*0.55, hY + r*0.50);
+        ctx.quadraticCurveTo(sx - r*0.65, hY + r*0.85, sx - r*0.40, hY + r*1.00);
+        ctx.quadraticCurveTo(sx, hY + r*0.95, sx + r*0.40, hY + r*1.00);
+        ctx.quadraticCurveTo(sx + r*0.65, hY + r*0.85, sx + r*0.55, hY + r*0.50);
+        ctx.lineTo(sx + r*0.20, hY + r*0.55);
+        ctx.lineTo(sx + r*0.10, hY + r*0.65);
+        ctx.lineTo(sx - r*0.10, hY + r*0.65);
+        ctx.lineTo(sx - r*0.20, hY + r*0.55);
+        ctx.closePath(); ctx.fill();
+        // 鬍子毛流紋理
+        ctx.strokeStyle = '#1a0e08'; ctx.lineWidth = Math.max(0.4, r*0.04);
+        for (let mi = 0; mi < 6; mi++) {
+            const _ang = -Math.PI/2 + (mi - 2.5) * 0.20;
+            const _x1 = sx + Math.cos(_ang) * r*0.30;
+            const _y1 = hY + r*0.65 + Math.sin(_ang + Math.PI/2) * r*0.08;
+            const _x2 = sx + Math.cos(_ang) * r*0.55;
+            const _y2 = hY + r*0.65 + Math.sin(_ang + Math.PI/2) * r*0.30;
+            ctx.beginPath(); ctx.moveTo(_x1, _y1); ctx.lineTo(_x2, _y2); ctx.stroke();
+        }
+        // 9. 嘴叼著的扳手柄（咬在牙齒間 — 工程師標誌道具，從鬍子裡露出來）
         ctx.fillStyle = '#888';
-        [[-r*0.55,r*0.65],[r*0.55,r*0.65],[-r*0.55,r*0.85],[r*0.55,r*0.85]].forEach(([_dx,_dy]) => {
-            ctx.beginPath(); ctx.arc(sx + _dx, hY + _dy, r*0.045, 0, Math.PI*2); ctx.fill();
-        });
+        ctx.fillRect(sx + r*0.15, hY + r*0.78, r*0.50, r*0.08);
+        ctx.strokeStyle = '#444'; ctx.lineWidth = Math.max(0.4, r*0.04);
+        ctx.strokeRect(sx + r*0.15, hY + r*0.78, r*0.50, r*0.08);
+        // 扳手頭（六角開口）
+        ctx.fillStyle = '#aaa';
+        ctx.beginPath();
+        ctx.moveTo(sx + r*0.65, hY + r*0.74);
+        ctx.lineTo(sx + r*0.78, hY + r*0.78);
+        ctx.lineTo(sx + r*0.78, hY + r*0.86);
+        ctx.lineTo(sx + r*0.65, hY + r*0.90);
+        ctx.lineTo(sx + r*0.62, hY + r*0.85);
+        ctx.lineTo(sx + r*0.62, hY + r*0.79);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#444'; ctx.lineWidth = Math.max(0.4, r*0.04);
+        ctx.stroke();
+        // 扳手中央六角孔
+        ctx.fillStyle = '#222';
+        ctx.beginPath();
+        ctx.arc(sx + r*0.70, hY + r*0.82, r*0.04, 0, Math.PI*2);
+        ctx.fill();
 
     } else {
         // ── 預設通用 ──
@@ -13729,89 +13850,21 @@ function drawMenu() {
             ctx.fillStyle = ch.accentColor + (isCenter ? 'dd' : '55');
             ctx.fillRect(x0, y0, 3, chh);
 
-            // 頭像
+            // 頭像（圓形外框統一風格）
             const avR = Math.round(cw * 0.22);
             const avCX = cx0, avCY = y0 + Math.round(chh * 0.14);
-            // 角色廓型獨特：alpha/india/juliet 不畫圓形外框、不裁切，讓多邊形廓型自然呈現
-            const _customSilhouette = (ch.id === 'alpha' || ch.id === 'india' || ch.id === 'juliet');
-            if (_customSilhouette) {
-                // ── 為各角色繪製獨特廓型外框（明顯非圓形，避免被誤認為相同模板）──
-                // 建構 silhouette 路徑（以 avCX, avCY, avR 為基準）
-                const _silR = avR + 4;
-                ctx.save();
-                ctx.beginPath();
-                if (ch.id === 'alpha') {
-                    // 真六角形（6 邊）— 頂部尖、平行雙側、V 字底
-                    ctx.moveTo(avCX,           avCY - _silR);              // 頂尖
-                    ctx.lineTo(avCX + _silR*0.92, avCY - _silR*0.50);      // 右上角
-                    ctx.lineTo(avCX + _silR*0.92, avCY + _silR*0.50);      // 右下角
-                    ctx.lineTo(avCX,           avCY + _silR);              // V 底尖
-                    ctx.lineTo(avCX - _silR*0.92, avCY + _silR*0.50);      // 左下角
-                    ctx.lineTo(avCX - _silR*0.92, avCY - _silR*0.50);      // 左上角
-                } else if (ch.id === 'india') {
-                    // 圓拱 + 鳥喙：頂窄圓拱 + 下方往左右大開的尖底（pear/燒瓶廓型）
-                    ctx.moveTo(avCX - _silR*0.80, avCY - _silR*0.10);
-                    ctx.quadraticCurveTo(avCX - _silR*0.80, avCY - _silR*1.10, avCX, avCY - _silR);
-                    ctx.quadraticCurveTo(avCX + _silR*0.80, avCY - _silR*1.10, avCX + _silR*0.80, avCY - _silR*0.10);
-                    ctx.lineTo(avCX + _silR,      avCY + _silR*0.45);
-                    ctx.lineTo(avCX + _silR*0.55, avCY + _silR*0.92);
-                    ctx.lineTo(avCX - _silR*0.55, avCY + _silR*0.92);
-                    ctx.lineTo(avCX - _silR,      avCY + _silR*0.45);
-                } else if (ch.id === 'juliet') {
-                    // 真方型 + 兩翼凸出帽簷（強烈 90 度直角）
-                    ctx.moveTo(avCX - _silR*0.78, avCY - _silR*0.92);
-                    ctx.lineTo(avCX + _silR*0.78, avCY - _silR*0.92);
-                    ctx.lineTo(avCX + _silR*0.78, avCY - _silR*0.30);
-                    ctx.lineTo(avCX + _silR,      avCY - _silR*0.30);     // 帽簷右翼
-                    ctx.lineTo(avCX + _silR,      avCY - _silR*0.05);
-                    ctx.lineTo(avCX + _silR*0.78, avCY - _silR*0.05);
-                    ctx.lineTo(avCX + _silR*0.78, avCY + _silR*0.92);
-                    ctx.lineTo(avCX - _silR*0.78, avCY + _silR*0.92);
-                    ctx.lineTo(avCX - _silR*0.78, avCY - _silR*0.05);
-                    ctx.lineTo(avCX - _silR,      avCY - _silR*0.05);
-                    ctx.lineTo(avCX - _silR,      avCY - _silR*0.30);
-                    ctx.lineTo(avCX - _silR*0.78, avCY - _silR*0.30);
-                }
-                ctx.closePath();
-                // 1) 填充 silhouette 暗底
-                ctx.fillStyle = isCenter ? ch.accentColor + '1a' : '#020810';
-                ctx.fill();
-                // 2) 強烈外光暈
-                if (isCenter) {
-                    ctx.save();
-                    ctx.shadowColor = ch.accentColor;
-                    ctx.shadowBlur = 18;
-                    ctx.strokeStyle = ch.accentColor;
-                    ctx.lineWidth = 3.5;
-                    ctx.stroke();
-                    ctx.restore();
-                } else {
-                    ctx.strokeStyle = '#162230';
-                    ctx.lineWidth = 1.2;
-                    ctx.stroke();
-                }
-                // 3) clip 到 silhouette 形狀，繪製內部 helmet+細節
-                ctx.clip();
-                const avScale = (avR + 2) / 10.08;
-                ctx.translate(avCX, avCY + 61.92 * avScale);
-                ctx.scale(avScale, avScale);
-                _drawCharAvatar(0, 0, 72, ch, menuFrame + 40);
-                ctx.restore();
-            } else {
-                // 既有圓形外框邏輯（其他角色）
-                ctx.fillStyle = isCenter ? ch.accentColor + '1a' : '#020810';
-                ctx.beginPath(); ctx.arc(avCX, avCY, avR + 2, 0, Math.PI * 2); ctx.fill();
-                ctx.strokeStyle = isCenter ? ch.accentColor : '#162230';
-                ctx.lineWidth = isCenter ? 2.5 : 1;
-                ctx.beginPath(); ctx.arc(avCX, avCY, avR + 2, 0, Math.PI * 2); ctx.stroke();
-                ctx.save();
-                ctx.beginPath(); ctx.arc(avCX, avCY, avR + 2, 0, Math.PI * 2); ctx.clip();
-                const avScale = (avR + 2) / 10.08;
-                ctx.translate(avCX, avCY + 61.92 * avScale);
-                ctx.scale(avScale, avScale);
-                _drawCharAvatar(0, 0, 72, ch, menuFrame + 40);
-                ctx.restore();
-            }
+            ctx.fillStyle = isCenter ? ch.accentColor + '1a' : '#020810';
+            ctx.beginPath(); ctx.arc(avCX, avCY, avR + 2, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = isCenter ? ch.accentColor : '#162230';
+            ctx.lineWidth = isCenter ? 2.5 : 1;
+            ctx.beginPath(); ctx.arc(avCX, avCY, avR + 2, 0, Math.PI * 2); ctx.stroke();
+            ctx.save();
+            ctx.beginPath(); ctx.arc(avCX, avCY, avR + 2, 0, Math.PI * 2); ctx.clip();
+            const avScale = (avR + 2) / 10.08;
+            ctx.translate(avCX, avCY + 61.92 * avScale);
+            ctx.scale(avScale, avScale);
+            _drawCharAvatar(0, 0, 72, ch, menuFrame + 40);
+            ctx.restore();
 
             // 名稱
             const nameY = y0 + Math.round(chh * 0.32);

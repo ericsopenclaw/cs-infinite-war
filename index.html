@@ -5746,6 +5746,19 @@ class Bot extends Character {
             return;
         }
 
+        // ── 距離 LOD：玩家極遠的敵人只跑物理（重力/碰撞），跳過完整 AI ──
+        // 軍團模式 maxBots 1.75× 配合此優化避免 update 成本暴增
+        if (game && game.player && !this.isSquadAlly) {
+            const _farDist = Math.abs(this.x - game.player.x);
+            if (_farDist > 1600) {
+                // 簡化：給 vx 維持 patrolDir，只跑物理
+                if (!this.patrolDir) this.patrolDir = game.player.x > this.x ? 1 : -1;
+                this.vx = this.patrolDir * (this.speed || 1) * 0.4;
+                super.update(dt, characters);
+                return;
+            }
+        }
+
         // ── 空降兵：降落傘飛行邏輯 ──
         if (this.parachuting) {
             // 覆蓋重力：緩慢勻速下降
@@ -9464,12 +9477,13 @@ class Game {
             elite:  { spawnInterval:  5000, maxBots: 6, diff: 'hard' },
         };
         const base = cfg[zone] || cfg.easy;
-        // 軍團模式：敵人數量+75%，生成速度大幅加快 35%
+        // 軍團模式：敵人數量+30%（原 +75% 太多會卡頓），生成速度加快 25%
+        // 4 名隊友本身已經能分擔火力，敵人不需要爆量
         if (this.mode === 'squad') {
             return {
                 ...base,
-                maxBots: Math.round(base.maxBots * 1.75),
-                spawnInterval: Math.round(base.spawnInterval * 0.65)
+                maxBots: Math.round(base.maxBots * 1.30),
+                spawnInterval: Math.round(base.spawnInterval * 0.75)
             };
         }
         return base;

@@ -610,7 +610,7 @@ const CHAR_ROSTER = [
         skills: [
             { key:'q', icon:'💣', label:'Q 爆裂彈',  desc:'5發爆炸子彈，範圍傷害80px',  color:'#ffaa44', cost:30, duration:0  },
             { key:'w', icon:'💥', label:'W 地雷陣',  desc:'在周圍佈置3顆感應地雷',       color:'#ff8800', cost:40, duration:0  },
-            { key:'e', icon:'☢',  label:'E 核爆衝擊', desc:'以自身為中心350px範圍爆炸',  color:'#ff44ff', cost:70, duration:0  },
+            { key:'e', icon:'☢',  label:'E 戰術核彈', desc:'消耗100能 ‧ 全屏蘑菇雲 ‧ 永久 -30 max HP',  color:'#ff44ff', cost:100, duration:0  },
         ],
     },
     {
@@ -2235,6 +2235,10 @@ const landmines     = []; // { x, y, owner, life, armed, armTime, triggerR, blas
 const sentryTurrets = []; // { x, y, owner, life, fireCD, range, lastAng }
 // INDIA 醫療兵治療場
 const healZones     = []; // { x, y, owner, life, pulseT, radius, healPerPulse }
+// ECHO 戰術核彈視覺狀態
+const _nukeLaunch   = { active:false, x:0, y:0, startTime:0, duration:0 };
+const _nukeFlash    = { active:false, startTime:0, duration:0 };
+const _nukeMushroom = { active:false, x:0, startTime:0, duration:0 };
 
 function updateLandmines(dt, characters) {
     for (let i = landmines.length - 1; i >= 0; i--) {
@@ -2442,6 +2446,145 @@ function drawFloatingTexts(cam) {
         ctx.fillText(ft.text, ft.x - cam.x, ft.y - cam.y);
     });
     ctx.globalAlpha = 1;
+}
+
+// ============================================================
+// ECHO 戰術核彈視覺
+// ============================================================
+function drawNukeLaunch(cam) {
+    if (!_nukeLaunch.active) return;
+    const elapsed = Date.now() - _nukeLaunch.startTime;
+    const t = Math.min(1, elapsed / _nukeLaunch.duration);
+    if (t >= 1) { _nukeLaunch.active = false; return; }
+    const baseX = _nukeLaunch.x - cam.x;
+    const baseY = _nukeLaunch.y - cam.y;
+    // 核彈本體（從地面快速升上天空頂部）
+    const rocketY = baseY - t * 1200;   // 升空 1200px
+    const rocketX = baseX;
+    ctx.save();
+    // 火箭尾跡（橘紅煙柱）
+    const trailGrad = ctx.createLinearGradient(rocketX, rocketY, rocketX, baseY);
+    trailGrad.addColorStop(0, 'rgba(255,180,80,0.95)');
+    trailGrad.addColorStop(0.5, 'rgba(255,80,40,0.55)');
+    trailGrad.addColorStop(1, 'rgba(80,40,20,0)');
+    ctx.fillStyle = trailGrad;
+    ctx.fillRect(rocketX - 8, rocketY, 16, baseY - rocketY);
+    // 火箭主體（尖頭圓柱）
+    ctx.fillStyle = '#888';
+    ctx.fillRect(rocketX - 6, rocketY - 30, 12, 30);
+    ctx.fillStyle = '#ccc';
+    ctx.beginPath();
+    ctx.moveTo(rocketX - 6, rocketY - 30);
+    ctx.lineTo(rocketX,     rocketY - 50);
+    ctx.lineTo(rocketX + 6, rocketY - 30);
+    ctx.closePath(); ctx.fill();
+    // 火箭側翼
+    ctx.fillStyle = '#ff4400';
+    ctx.fillRect(rocketX - 9, rocketY - 8, 3, 8);
+    ctx.fillRect(rocketX + 6, rocketY - 8, 3, 8);
+    // 火焰噴射（隨機抖動）
+    ctx.fillStyle = 'rgba(255,200,80,0.9)';
+    for (let i = 0; i < 4; i++) {
+        const fx = rocketX - 4 + Math.random() * 8;
+        const fy = rocketY + Math.random() * 14;
+        ctx.beginPath(); ctx.arc(fx, fy, 3 + Math.random() * 3, 0, Math.PI * 2); ctx.fill();
+    }
+    // 警示倒數文字（在玩家附近）
+    const remaining = Math.max(0, (_nukeLaunch.duration - elapsed) / 1000).toFixed(1);
+    ctx.font = 'bold 22px Courier New'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#ff4444';
+    ctx.shadowColor = '#ff0000'; ctx.shadowBlur = 14;
+    ctx.fillText(`☢ ${remaining}s`, baseX, baseY - 60);
+    ctx.shadowBlur = 0;
+    ctx.restore();
+}
+
+function drawNukeMushroom(cam) {
+    if (!_nukeMushroom.active) return;
+    const elapsed = Date.now() - _nukeMushroom.startTime;
+    const t = elapsed / _nukeMushroom.duration;
+    if (t >= 1) { _nukeMushroom.active = false; return; }
+    const baseX = _nukeMushroom.x - cam.x;
+    // 蘑菇雲位置（高空，固定在背景天空）— 不跟相機水平移動太多以維持背景感
+    const cloudY = -300; // 螢幕上方背景天空位置
+    const fade = t < 0.7 ? 1.0 : (1.0 - (t - 0.7) / 0.3);  // 70% 後開始淡出
+    const rise = Math.min(1, t * 2.5);  // 上升 + 膨脹（前 40% 完成）
+    ctx.save();
+    ctx.globalAlpha = fade;
+    // 蘑菇桿（垂直雲柱）
+    const stemH = rise * 600;
+    const stemW = rise * 80;
+    const stemGrad = ctx.createLinearGradient(baseX, cloudY + 200, baseX, cloudY + 200 + stemH);
+    stemGrad.addColorStop(0, 'rgba(255,200,120,0.85)');
+    stemGrad.addColorStop(0.5, 'rgba(180,80,40,0.75)');
+    stemGrad.addColorStop(1, 'rgba(60,30,20,0.55)');
+    ctx.fillStyle = stemGrad;
+    for (let _bi = 0; _bi < 8; _bi++) {
+        const _by = cloudY + 200 + (_bi / 8) * stemH;
+        const _bw = stemW * (1 - _bi * 0.05) + Math.sin(elapsed * 0.003 + _bi) * 8;
+        ctx.beginPath();
+        ctx.ellipse(baseX, _by, _bw, 30, 0, 0, Math.PI*2);
+        ctx.fill();
+    }
+    // 蘑菇傘蓋（頂部巨大雲團）
+    const capR = rise * 280;
+    const capY = cloudY + 200;
+    const capGrad = ctx.createRadialGradient(baseX, capY, 0, baseX, capY, capR);
+    capGrad.addColorStop(0, 'rgba(255,220,160,0.95)');
+    capGrad.addColorStop(0.4, 'rgba(255,140,60,0.85)');
+    capGrad.addColorStop(0.8, 'rgba(140,60,40,0.65)');
+    capGrad.addColorStop(1, 'rgba(40,20,10,0)');
+    ctx.fillStyle = capGrad;
+    // 多個重疊圓構成蘑菇雲團
+    const cloudPuffs = [
+        [0, 0, 1.0],
+        [-capR*0.5, -capR*0.2, 0.7],
+        [capR*0.5, -capR*0.2, 0.7],
+        [-capR*0.7, capR*0.1, 0.55],
+        [capR*0.7, capR*0.1, 0.55],
+        [0, -capR*0.4, 0.65],
+    ];
+    for (const [_dx, _dy, _scl] of cloudPuffs) {
+        ctx.beginPath();
+        ctx.arc(baseX + _dx + Math.sin(elapsed * 0.002) * 10, capY + _dy, capR * _scl, 0, Math.PI*2);
+        ctx.fill();
+    }
+    // 內部熾熱核心（紅光）
+    const coreA = Math.max(0, 1 - t * 1.5);
+    if (coreA > 0) {
+        ctx.globalAlpha = fade * coreA;
+        const coreGrad = ctx.createRadialGradient(baseX, capY, 0, baseX, capY, capR * 0.5);
+        coreGrad.addColorStop(0, 'rgba(255,255,200,1)');
+        coreGrad.addColorStop(0.4, 'rgba(255,80,40,0.9)');
+        coreGrad.addColorStop(1, 'rgba(255,0,0,0)');
+        ctx.fillStyle = coreGrad;
+        ctx.beginPath(); ctx.arc(baseX, capY, capR * 0.5, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+}
+
+function drawNukeFlash() {
+    if (!_nukeFlash.active) return;
+    const elapsed = Date.now() - _nukeFlash.startTime;
+    const t = elapsed / _nukeFlash.duration;
+    if (t >= 1) { _nukeFlash.active = false; return; }
+    // 強烈白閃 → 漸黃 → 漸消
+    let alpha;
+    let color;
+    if (t < 0.15) {
+        alpha = 1.0;       // 全白瞬閃
+        color = '255,255,255';
+    } else if (t < 0.4) {
+        alpha = 1.0 - (t - 0.15) * 1.5;  // 從白往下降
+        color = '255,255,255';
+    } else {
+        alpha = Math.max(0, (1 - t) * 0.8);  // 後段橘黃殘留
+        color = '255,200,120';
+    }
+    ctx.save();
+    ctx.fillStyle = `rgba(${color},${alpha})`;
+    ctx.fillRect(0, 0, GW, GH);
+    ctx.restore();
 }
 
 // ============================================================
@@ -4958,30 +5101,59 @@ class Player extends Character {
                 spawnParticles(this.x, this.y-20, 18, { color:'#ff8800', speed:5, decay:0.05, size:3 });
             }
             if (key === 'e') {
-                // 核爆衝擊：以玩家為中心 350px 範圍爆炸
-                const R = 350;
-                spawnParticles(this.x, this.y-30, 60, { color:'#ff4400', speed:12, decay:0.025, size:6, gravity:-0.05, upBias:1.5 });
-                spawnParticles(this.x, this.y-30, 40, { color:'#ffcc00', speed:8, decay:0.04, size:4 });
-                spawnParticles(this.x, this.y-30, 30, { color:'#ffffff', speed:6, decay:0.06, size:3 });
-                triggerShake(14, 600);
-                SFX.explosion();
-                for (const ch of characters) {
-                    if (ch === this || ch.dead || ch.team === this.team) continue;
-                    const dx = ch.x - this.x, dy = ch.y - this.y;
-                    const dist = Math.sqrt(dx*dx+dy*dy);
-                    if (dist < R) {
-                        const dmg = Math.round(280 * (1 - dist / R));
-                        ch.hp -= dmg;
-                        // 擊退
-                        const kbAngle = Math.atan2(dy, dx);
-                        ch.vx += Math.cos(kbAngle) * 18 * (1 - dist/R);
-                        ch.vy += Math.sin(kbAngle) * 12 * (1 - dist/R);
-                        if (ch.hp <= 0 && !ch.dead) ch.die(this);
-                        floatingTexts.push({ x:ch.x, y:ch.y-40, text:`☢${dmg}`, life:1.2, color:'#ff44ff', big:true });
+                // ── 戰術核彈：升空 → 全屏白閃 → 蘑菇雲 → 大範圍清場 → 永久扣 max HP ──
+                const _player = this;
+                // 1. 立刻升空動畫（核彈火箭尾跡 — 連續 600ms 噴 particles）
+                _nukeLaunch.active = true;
+                _nukeLaunch.x = this.x;
+                _nukeLaunch.y = this.y - 30;
+                _nukeLaunch.startTime = Date.now();
+                _nukeLaunch.duration = 1200;
+                floatingTexts.push({ x:this.x, y:this.y-110, text:'☢ 核彈升空！', life:1.5, color:'#ff44ff', big:true });
+                triggerShake(4, 300);
+                if (SFX.explosion) SFX.explosion();
+                // 2. 1.2 秒後爆炸（全屏白閃 + 蘑菇雲 + 全清）
+                setTimeout(() => {
+                    if (!game || game.state !== 'playing' || _player.dead) return;
+                    _nukeLaunch.active = false;
+                    // 全屏刺眼白閃 (1500ms)
+                    _nukeFlash.active = true;
+                    _nukeFlash.startTime = Date.now();
+                    _nukeFlash.duration = 1500;
+                    // 蘑菇雲 (4000ms 漸消)
+                    _nukeMushroom.active = true;
+                    _nukeMushroom.x = _player.x;
+                    _nukeMushroom.startTime = Date.now();
+                    _nukeMushroom.duration = 4000;
+                    // 劇烈震盪
+                    triggerShake(40, 1500);
+                    if (SFX.explosion) { SFX.explosion(); setTimeout(() => SFX.explosion(), 80); setTimeout(() => SFX.explosion(), 180); }
+                    // 大範圍清場：玩家前後 1500px 內所有敵人
+                    const R = 1500;
+                    let killCount = 0;
+                    for (const ch of characters) {
+                        if (ch === _player || ch.dead || ch.team === _player.team) continue;
+                        const dx = ch.x - _player.x;
+                        if (Math.abs(dx) > R) continue;
+                        if (ch.isBoss) {
+                            // BOSS 重傷（-60% max HP，不直接死）
+                            const bossDmg = Math.round((ch._maxHp || ch.hp) * 0.60);
+                            ch.hp = Math.max(1, ch.hp - bossDmg);
+                            floatingTexts.push({ x:ch.x, y:ch.y-50, text:`☢${bossDmg}`, life:2.0, color:'#ff44ff', big:true });
+                        } else {
+                            // 普通敵人 / 菁英：直接秒殺
+                            ch.hp = 0;
+                            ch.die && ch.die(_player);
+                            killCount++;
+                        }
                     }
-                }
-                // 螢幕白光閃
-                floatingTexts.push({ x:this.x, y:this.y-120, text:'☢ 核爆！', life:2.5, color:'#ff44ff', big:true });
+                    floatingTexts.push({ x:_player.x, y:_player.y-150, text:`☢ 核爆清場 ${killCount} 殲滅`, life:3.0, color:'#ff44ff', big:true });
+                    // 永久 max HP -30（核輻射代價）
+                    const oldMax = _player._maxHp || 100;
+                    _player._maxHp = Math.max(50, oldMax - 30);
+                    if (_player.hp > _player._maxHp) _player.hp = _player._maxHp;
+                    floatingTexts.push({ x:_player.x, y:_player.y-110, text:`☣ 輻射汙染 max HP -30 (${oldMax}→${_player._maxHp})`, life:3.5, color:'#ff8844', big:true });
+                }, 1200);
             }
         }
 
@@ -10452,12 +10624,16 @@ class Game {
         drawParticles(cam);
         drawGhostBeam(cam);               // CHARLIE E 蓄力光束（粒子上層）
         drawBossOverlay(this.bots, cam);  // Boss 特效（在粒子上層）
+        drawNukeLaunch(cam);              // ECHO E 核彈升空
+        drawNukeMushroom(cam);            // ECHO E 蘑菇雲
         drawFloatingTexts(cam);
 
         ctx.restore(); // ── End zoom ──
 
         // HUD is drawn in screen space (no zoom)
         drawHUD(this.player, this.bots, cam, this);
+        // ECHO E 核彈白閃覆蓋（最上層，蓋過 HUD）
+        drawNukeFlash();
 
         // ── 生存模式 HUD（左下角資訊）──
         const zone = this.getZone(this.playerMaxX);

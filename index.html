@@ -15750,14 +15750,14 @@ function drawMenu() {
         const _sigX = CW - 130;
         const _sigY = CH - 28;
         // 外發光暈
-        const _sigGlow = ctx.createRadialGradient(_sigX + 50, _sigY - 8, 0, _sigX + 50, _sigY - 8, 70);
+        const _sigGlow = ctx.createRadialGradient(_sigX + 50, _sigY - 12, 0, _sigX + 50, _sigY - 12, 70);
         _sigGlow.addColorStop(0, 'rgba(255,180,100,0.10)');
         _sigGlow.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = _sigGlow;
-        ctx.fillRect(_sigX - 10, _sigY - 40, 130, 50);
-        // 署名前綴小裝飾
+        ctx.fillRect(_sigX - 10, _sigY - 60, 130, 70);
+        // 署名前綴小裝飾（往上挪到 Liux 上方足夠距離以避免重疊）
         ctx.fillStyle = '#3a4a5a'; ctx.font = '9px Courier New'; ctx.textAlign = 'right';
-        ctx.fillText('— A GAME BY —', _sigX + 95, _sigY - 24);
+        ctx.fillText('— A GAME BY —', _sigX + 95, _sigY - 42);
         // 草寫主體（三層疊加：陰影、本體、亮邊）
         const _drawSig = (offsetX, offsetY, color, blur, strokeWidth, fillOnly) => {
             ctx.save();
@@ -15787,24 +15787,6 @@ function drawMenu() {
         _drawSig(0, 0, '#e89a3c', 10, 0, true);
         // 3. 亮邊高光層
         _drawSig(-0.6, -0.6, '#ffd680', 0, 0, true);
-        // 4. 草寫底部裝飾橫劃 — 從 L 下方延伸到 x 右邊
-        ctx.strokeStyle = '#e89a3c';
-        ctx.lineWidth = 1.6;
-        ctx.lineCap = 'round';
-        ctx.shadowColor = '#e89a3c';
-        ctx.shadowBlur = 6;
-        ctx.beginPath();
-        ctx.moveTo(_sigX + 4,   _sigY + 6);
-        ctx.bezierCurveTo(
-            _sigX + 30, _sigY + 12,
-            _sigX + 70, _sigY + 4,
-            _sigX + 96, _sigY + 8
-        );
-        ctx.stroke();
-        // 5. 末端小裝飾點（簽名收尾）
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = '#ffd680';
-        ctx.beginPath(); ctx.arc(_sigX + 99, _sigY + 8, 1.5, 0, Math.PI*2); ctx.fill();
         ctx.restore();
     }
 

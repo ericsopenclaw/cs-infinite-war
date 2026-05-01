@@ -6350,38 +6350,58 @@ function drawBackground(cam, distM) {
 
         // ── 特殊地形：覆寫視覺風格 ──
         if (p.special === 'bridge') {
-            // ── 橋墩（從橋面底部往下延伸到水中／水面下，視覺支撐）──
-            // 在橋面渲染前先畫橋墩，這樣橋面會壓在橋墩上方
-            const pillarBottom = 690;     // 水面下深度（水面 y=640，往下 50px 沒入水中）
-            const pillarTop    = sy + p.h; // 橋面下緣
-            const pillarW      = 18;
-            // 5 道橋墩，平均分佈
-            for (let _pi = 0; _pi < 5; _pi++) {
-                const _px = sx + (p.w - pillarW) * (_pi / 4);
-                // 橋墩主體
-                ctx.fillStyle = '#5a4a22';
-                ctx.fillRect(_px, pillarTop, pillarW, pillarBottom - pillarTop);
-                // 木紋直條
+            // ── 橋墩（從橋面底部延伸到水裡 — 全用世界座標 + cam.y 轉螢幕，避免 cam Y 偏移錯位）──
+            // 世界座標：橋面底部 = p.y + p.h，水面 = 640，橋墩底部 = 720（深入水中）
+            const pillarTopY    = (p.y + p.h) - cam.y;   // 橋面底部螢幕 y
+            const waterLineY    = 640 - cam.y;            // 水面螢幕 y
+            const pillarBottomY = 720 - cam.y;            // 橋墩底部（水下 80px）螢幕 y
+            const pillarW       = 26;                     // 加寬橋墩（原 18）
+            // 4 道橋墩，避開橋面兩端（視覺更平均）
+            for (let _pi = 0; _pi < 4; _pi++) {
+                const _px = sx + 40 + (p.w - 80 - pillarW) * (_pi / 3);
+                // 橋墩主體（深木色矩形）
+                ctx.fillStyle = '#6a5028';
+                ctx.fillRect(_px, pillarTopY, pillarW, pillarBottomY - pillarTopY);
+                // 橋墩亮面高光（左側 1/3 寬度淺色立體感）
+                ctx.fillStyle = '#8a6e3a';
+                ctx.fillRect(_px + 2, pillarTopY, 5, pillarBottomY - pillarTopY);
+                // 木紋直條（中央 + 右側）
                 ctx.strokeStyle = '#3a2a12'; ctx.lineWidth = 1;
                 ctx.beginPath();
-                ctx.moveTo(_px + 6, pillarTop); ctx.lineTo(_px + 6, pillarBottom);
-                ctx.moveTo(_px + 12, pillarTop); ctx.lineTo(_px + 12, pillarBottom);
+                ctx.moveTo(_px + pillarW * 0.45, pillarTopY); ctx.lineTo(_px + pillarW * 0.45, pillarBottomY);
+                ctx.moveTo(_px + pillarW * 0.75, pillarTopY); ctx.lineTo(_px + pillarW * 0.75, pillarBottomY);
                 ctx.stroke();
-                // 橋墩外框
-                ctx.strokeStyle = '#3a2a12'; ctx.lineWidth = 1.5;
-                ctx.strokeRect(_px, pillarTop, pillarW, pillarBottom - pillarTop);
-                // 橋墩水面以下半透明（沒入水中視覺）
-                if (640 < pillarBottom) {
-                    ctx.fillStyle = 'rgba(40,80,140,0.30)';
-                    ctx.fillRect(_px, 640, pillarW, pillarBottom - 640);
+                // 橋墩外框（粗深色描邊）
+                ctx.strokeStyle = '#2a1a08'; ctx.lineWidth = 2;
+                ctx.strokeRect(_px, pillarTopY, pillarW, pillarBottomY - pillarTopY);
+                // 橋墩頂部柱頭（橋面下緣加寬橫條，承接橋面）
+                ctx.fillStyle = '#5a4022';
+                ctx.fillRect(_px - 4, pillarTopY, pillarW + 8, 6);
+                ctx.strokeStyle = '#2a1a08'; ctx.lineWidth = 1.5;
+                ctx.strokeRect(_px - 4, pillarTopY, pillarW + 8, 6);
+                // 橋墩水面以下半透明藍（沒入水中視覺）
+                if (waterLineY < pillarBottomY) {
+                    ctx.fillStyle = 'rgba(40,80,140,0.45)';
+                    ctx.fillRect(_px, waterLineY, pillarW, pillarBottomY - waterLineY);
                 }
-                // 橋墩頂部斜撐（45° 木條連接到橋面，加強支撐感）
-                ctx.strokeStyle = '#5a4a22'; ctx.lineWidth = 4;
+                // 水面與橋墩交接：白色波紋（小三角浪花）
+                if (waterLineY > pillarTopY && waterLineY < pillarBottomY) {
+                    ctx.fillStyle = 'rgba(180,220,255,0.7)';
+                    ctx.beginPath();
+                    ctx.moveTo(_px - 6, waterLineY);
+                    ctx.lineTo(_px + pillarW + 6, waterLineY);
+                    ctx.lineTo(_px + pillarW + 2, waterLineY + 2);
+                    ctx.lineTo(_px - 2, waterLineY + 2);
+                    ctx.closePath(); ctx.fill();
+                }
+                // 橋墩頂部 45° 斜撐（加強三角支撐感）
+                ctx.strokeStyle = '#5a4022'; ctx.lineWidth = 5;
+                ctx.lineCap = 'round';
                 ctx.beginPath();
-                ctx.moveTo(_px + pillarW / 2, pillarTop + 4);
-                ctx.lineTo(_px + pillarW / 2 - 18, pillarTop + 22);
-                ctx.moveTo(_px + pillarW / 2, pillarTop + 4);
-                ctx.lineTo(_px + pillarW / 2 + 18, pillarTop + 22);
+                ctx.moveTo(_px + pillarW / 2, pillarTopY + 8);
+                ctx.lineTo(_px + pillarW / 2 - 22, pillarTopY + 32);
+                ctx.moveTo(_px + pillarW / 2, pillarTopY + 8);
+                ctx.lineTo(_px + pillarW / 2 + 22, pillarTopY + 32);
                 ctx.stroke();
             }
             // 大橋橋面：木板紋

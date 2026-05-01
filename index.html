@@ -11446,34 +11446,27 @@ class Game {
             ctx.strokeStyle='#2a1010'; ctx.lineWidth=1;
             ctx.beginPath(); ctx.moveTo(LP_X+18,LP_Y+218); ctx.lineTo(LP_X+LP_W-18,LP_Y+218); ctx.stroke();
 
-            // ── 軍階階梯 + 評分 ──
+            // ── 軍階滾輪（iOS picker 風格：當前居中放大，遠距漸縮淡）──
             const rkA = fi(T_RANK, 700);
             if (rkA > 0) {
                 ctx.globalAlpha = la * rkA;
 
-                // ── 軍階階梯（從高到低列出，動態亮起）──
                 const ladderY0 = LP_Y + 220;
-                const rkRowH = 13;  // 每階高度（壓縮以留給底部分數區）
-                const rkN = RANKS.length; // 17
-                // 動畫：score 數字從 0 跑到最終值，階梯跟著亮
+                const ladderH = 222;            // 滾輪總高度
+                const rkN = RANKS.length;       // 17
+                // 動畫：score 數字從 0 跑到最終值，當前軍階跟著爬
                 const scoreAnimT = Math.min(1, (elapsed - T_RANK) / 1800);
                 const animScore = Math.floor(score * scoreAnimT);
-                // 當前動畫中亮到的軍階
                 let animRankIdx = 0;
                 for (let ri = 0; ri < rkN; ri++) { if (animScore >= RANKS[ri].min) animRankIdx = ri; }
-                // 掃描光效果：從底部往上掃
-                const sweepProgress = scoreAnimT; // 0→1
 
                 // ── 標題列：RANK PROGRESSION ──
                 ctx.save();
                 ctx.font = 'bold 11px Courier New'; ctx.textAlign = 'left';
-                ctx.fillStyle = '#7a4422';
-                ctx.fillText('▸', LP_X + 6, ladderY0 - 6);
                 ctx.fillStyle = '#cc8844';
                 ctx.letterSpacing = '2px';
-                ctx.fillText('RANK PROGRESSION', LP_X + 16, ladderY0 - 6);
+                ctx.fillText('▸ RANK PROGRESSION', LP_X + 6, ladderY0 - 6);
                 ctx.letterSpacing = '0px';
-                // 標題下細線（雙色漸層）
                 const _hdrGrad = ctx.createLinearGradient(LP_X + 6, 0, LP_X + LP_W - 6, 0);
                 _hdrGrad.addColorStop(0, '#cc8844');
                 _hdrGrad.addColorStop(0.5, '#552210');
@@ -11482,22 +11475,190 @@ class Game {
                 ctx.fillRect(LP_X + 6, ladderY0 - 2, LP_W - 12, 1);
                 ctx.restore();
 
-                // ── 左側階梯軌道（從上到下的金屬線，連結各階）──
-                const _trackX = LP_X + 12;
-                ctx.strokeStyle = 'rgba(80,50,20,0.6)'; ctx.lineWidth = 1.2;
-                ctx.beginPath(); ctx.moveTo(_trackX, ladderY0); ctx.lineTo(_trackX, ladderY0 + rkN * rkRowH); ctx.stroke();
-                // 已亮起部分的高亮軌道
-                if (animRankIdx >= 0) {
-                    const _litYTop = ladderY0 + (rkN - 1 - animRankIdx) * rkRowH;
-                    const _litYBot = ladderY0 + rkN * rkRowH;
-                    const _trackGrad = ctx.createLinearGradient(0, _litYTop, 0, _litYBot);
-                    _trackGrad.addColorStop(0, RANKS[animRankIdx].color);
-                    _trackGrad.addColorStop(1, RANKS[0].color + '88');
-                    ctx.strokeStyle = _trackGrad; ctx.lineWidth = 2;
-                    ctx.shadowColor = RANKS[animRankIdx].color; ctx.shadowBlur = 6;
-                    ctx.beginPath(); ctx.moveTo(_trackX, _litYTop); ctx.lineTo(_trackX, _litYBot); ctx.stroke();
-                    ctx.shadowBlur = 0;
+                // ── 滾輪參數：依距離當前軍階分級設定行高 + 字體 + 透明度 ──
+                // 距離 0=當前 / 1=±1 / 2=±2 / 3=±3 / 4=±4 / ≥5 隱藏
+                const _rowSpec = [
+                    { h:36, fontMain:18, fontEn:12, fontSt:13, alpha:1.00, weight:'bold' }, // 當前（最大）
+                    { h:24, fontMain:13, fontEn:10, fontSt:10, alpha:0.85, weight:'bold' }, // ±1
+                    { h:20, fontMain:12, fontEn:9,  fontSt:9,  alpha:0.65, weight:'bold' }, // ±2
+                    { h:16, fontMain:10, fontEn:8,  fontSt:8,  alpha:0.42, weight:''     }, // ±3
+                    { h:12, fontMain:9,  fontEn:7,  fontSt:7,  alpha:0.22, weight:''     }, // ±4
+                ];
+                // 中央軍階（隨動畫變化）：以 animRankIdx 為基準，最終停在 rankIdx
+                const _focusRkIdx = animRankIdx;
+                // 滾輪垂直中心：放在 ladderY0 + ladderH/2
+                const _wheelCY = ladderY0 + ladderH / 2;
+
+                // 計算每階的實際 y 位置（根據距離焦點累積上下）
+                // 從焦點往上累加，從焦點往下累加
+                const _rowDataAll = [];
+                for (let ri = 0; ri < rkN; ri++) {
+                    const dist = Math.abs(ri - _focusRkIdx);
+                    if (dist > 4) continue; // 距離超過 4 的軍階隱藏
+                    _rowDataAll.push({ ri, dist, sign: ri > _focusRkIdx ? 1 : (ri < _focusRkIdx ? -1 : 0) });
                 }
+                // 焦點 y 居中，往上往下各自堆疊
+                const _focusRow = _rowDataAll.find(d => d.dist === 0);
+                if (!_focusRow) { ctx.globalAlpha = 1; return; } // 防呆
+
+                // 計算各 row 的中心 y：從焦點開始累加 h/2 + adjacent h/2
+                const _rowsByY = []; // [{ ri, dist, sign, cy, h, spec }]
+                {
+                    // 焦點：cy = _wheelCY
+                    const _focusSpec = _rowSpec[0];
+                    _rowsByY.push({ ri: _focusRow.ri, dist: 0, sign: 0,
+                                    cy: _wheelCY, h: _focusSpec.h, spec: _focusSpec });
+                    // 往上（sign=-1，rowIdx 小於焦點 = ri 大於焦點，因為 row 0=元帥在最上）
+                    let _yAccUp = _wheelCY - _focusSpec.h / 2;
+                    for (let _step = 1; _step <= 4; _step++) {
+                        const _ri = _focusRkIdx + _step; // ri 大於焦點 = 高階軍階 = 顯示在上方
+                        if (_ri >= rkN) break;
+                        const _spec = _rowSpec[_step];
+                        const _cy = _yAccUp - _spec.h / 2;
+                        _yAccUp -= _spec.h;
+                        _rowsByY.unshift({ ri: _ri, dist: _step, sign: -1, cy: _cy, h: _spec.h, spec: _spec });
+                    }
+                    // 往下
+                    let _yAccDn = _wheelCY + _focusSpec.h / 2;
+                    for (let _step = 1; _step <= 4; _step++) {
+                        const _ri = _focusRkIdx - _step;
+                        if (_ri < 0) break;
+                        const _spec = _rowSpec[_step];
+                        const _cy = _yAccDn + _spec.h / 2;
+                        _yAccDn += _spec.h;
+                        _rowsByY.push({ ri: _ri, dist: _step, sign: 1, cy: _cy, h: _spec.h, spec: _spec });
+                    }
+                }
+
+                // ── 焦點背景框（突顯中央軍階）──
+                {
+                    const _fSpec = _rowSpec[0];
+                    const _fr = RANKS[_focusRkIdx];
+                    const _fy = _wheelCY - _fSpec.h / 2;
+                    // 漸層背景
+                    const _fGrad = ctx.createLinearGradient(LP_X + 6, _fy, LP_X + LP_W - 12, _fy);
+                    _fGrad.addColorStop(0, _fr.color + '50');
+                    _fGrad.addColorStop(0.5, _fr.color + '28');
+                    _fGrad.addColorStop(1, _fr.color + '08');
+                    ctx.fillStyle = _fGrad;
+                    ctx.fillRect(LP_X + 6, _fy, LP_W - 12, _fSpec.h);
+                    // 上下發光邊
+                    ctx.fillStyle = _fr.color;
+                    ctx.fillRect(LP_X + 6, _fy, LP_W - 12, 1.5);
+                    ctx.fillRect(LP_X + 6, _fy + _fSpec.h - 1.5, LP_W - 12, 1.5);
+                    // 左側彩條（粗）
+                    ctx.fillRect(LP_X + 6, _fy, 5, _fSpec.h);
+                    // 右側彩條（半透明）
+                    ctx.fillStyle = _fr.color + 'cc';
+                    ctx.fillRect(LP_X + LP_W - 11, _fy, 5, _fSpec.h);
+                    // 雙向脈動掃描線
+                    const _pulseT1 = (Date.now() % 2400) / 2400;
+                    const _pulseT2 = ((Date.now() + 1200) % 2400) / 2400;
+                    [
+                        { t: _pulseT1 },
+                        { t: 1 - _pulseT2 },
+                    ].forEach(({ t }) => {
+                        const _pulseX = LP_X + 6 + (LP_W - 12) * t;
+                        const _pulseGrad = ctx.createLinearGradient(_pulseX - 36, 0, _pulseX + 36, 0);
+                        _pulseGrad.addColorStop(0, 'rgba(255,255,255,0)');
+                        _pulseGrad.addColorStop(0.5, _fr.color + '88');
+                        _pulseGrad.addColorStop(1, 'rgba(255,255,255,0)');
+                        ctx.fillStyle = _pulseGrad;
+                        ctx.fillRect(LP_X + 6, _fy, LP_W - 12, _fSpec.h);
+                    });
+                }
+
+                // ── 上下漸暈（讓遠距軍階淡入背景，營造滾輪深度）──
+                const _gradTop = ctx.createLinearGradient(0, ladderY0, 0, ladderY0 + 30);
+                _gradTop.addColorStop(0, 'rgba(8,4,4,0.95)');
+                _gradTop.addColorStop(1, 'rgba(8,4,4,0)');
+                ctx.fillStyle = _gradTop;
+                ctx.fillRect(LP_X + 4, ladderY0, LP_W - 8, 30);
+                const _gradBot = ctx.createLinearGradient(0, ladderY0 + ladderH - 30, 0, ladderY0 + ladderH);
+                _gradBot.addColorStop(0, 'rgba(8,4,4,0)');
+                _gradBot.addColorStop(1, 'rgba(8,4,4,0.95)');
+                ctx.fillStyle = _gradBot;
+                ctx.fillRect(LP_X + 4, ladderY0 + ladderH - 30, LP_W - 8, 30);
+
+                // ── 繪製可見的軍階列 ──
+                for (const _row of _rowsByY) {
+                    const r = RANKS[_row.ri];
+                    const isCurrentFocus = (_row.dist === 0);
+                    const isLitUp = (_row.ri <= animRankIdx);
+                    const ryCenter = _row.cy;
+                    const _baseAlpha = la * rkA * _row.spec.alpha;
+
+                    ctx.save();
+                    ctx.globalAlpha = _baseAlpha;
+
+                    // 星星 + 名稱 + 英文 — 統一 baseline 在 ryCenter + 5
+                    const _baseY = ryCenter + (_row.spec.fontMain * 0.35);
+
+                    // 星星標示
+                    const _starN = r.stars || 0;
+                    const _starColor = isCurrentFocus ? r.color
+                                     : isLitUp ? r.color + 'cc'
+                                     : '#3a2a18';
+                    if (_starN > 0) {
+                        ctx.fillStyle = _starColor;
+                        ctx.font = `${_row.spec.weight} ${_row.spec.fontSt}px Courier New`;
+                        ctx.textAlign = 'left';
+                        ctx.fillText('★' + _starN, LP_X + 14, _baseY);
+                    }
+
+                    // 中文軍階名
+                    if (isCurrentFocus) {
+                        ctx.fillStyle = r.color;
+                        ctx.shadowColor = r.color; ctx.shadowBlur = 10;
+                    } else if (isLitUp) {
+                        ctx.fillStyle = r.color + 'dd';
+                        ctx.shadowBlur = 0;
+                    } else {
+                        ctx.fillStyle = '#5a4030';
+                        ctx.shadowBlur = 0;
+                    }
+                    ctx.font = `${_row.spec.weight} ${_row.spec.fontMain}px Courier New`;
+                    ctx.textAlign = 'left';
+                    ctx.fillText(r.name, LP_X + 44, _baseY);
+                    ctx.shadowBlur = 0;
+
+                    // 焦點：左側 ▶ 動態箭頭
+                    if (isCurrentFocus) {
+                        const _arrPulse = 0.7 + 0.3 * Math.sin(Date.now() * 0.006);
+                        ctx.fillStyle = r.color;
+                        ctx.shadowColor = r.color; ctx.shadowBlur = 6 * _arrPulse;
+                        ctx.font = `bold ${_row.spec.fontMain}px Courier New`;
+                        ctx.fillText('▶', LP_X + 30, _baseY);
+                        ctx.shadowBlur = 0;
+                    }
+
+                    // 英文軍階名（右對齊）
+                    if (isCurrentFocus) {
+                        ctx.fillStyle = r.color + 'ee';
+                        ctx.shadowColor = r.color; ctx.shadowBlur = 4;
+                    } else if (isLitUp) {
+                        ctx.fillStyle = r.color + '99';
+                        ctx.shadowBlur = 0;
+                    } else {
+                        ctx.fillStyle = '#3a2a1c';
+                        ctx.shadowBlur = 0;
+                    }
+                    ctx.font = `${_row.spec.weight} ${_row.spec.fontEn}px Courier New`;
+                    ctx.textAlign = 'right';
+                    ctx.letterSpacing = '0.5px';
+                    ctx.fillText(r.en, LP_X + LP_W - 14, _baseY);
+                    ctx.letterSpacing = '0px';
+                    ctx.shadowBlur = 0;
+
+                    ctx.restore();
+                }
+
+                // 跳過原本 17 階 row 繪製迴圈：直接結束 if (rkA > 0) 區段的階梯部分
+                // （後續的『scoreY0 = ladderY0 + rkN * rkRowH + 8』需另算）
+                ctx.globalAlpha = la * rkA;
+                // 重建 scoreY0 給後續評分卡使用
+                var _ladderEndY = ladderY0 + ladderH;
+                if (false) { // 阻止舊迴圈執行（保留結構讓後續 scoreY0 正常）
 
                 // 從高到低繪製（index rkN-1 在最上面, index 0 在最下面）
                 for (let ri = rkN - 1; ri >= 0; ri--) {
@@ -11720,9 +11881,10 @@ class Game {
                     ctx.letterSpacing = '0px';
                     ctx.shadowBlur = 0;
                 }
+                } // end if (false) - 舊 17 階固定列表已停用
 
-                // ══ 評分區（階梯下方，卡片式設計）══
-                const scoreY0 = ladderY0 + rkN * rkRowH + 8;
+                // ══ 評分區（滾輪下方，卡片式設計）══
+                const scoreY0 = _ladderEndY + 8;
                 const cardX = LP_X + 16, cardW = LP_W - 32;
                 const cardH = 116;
                 // 卡片背景（金色漸層底）

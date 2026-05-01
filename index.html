@@ -1188,11 +1188,7 @@ function generateSpecialTerrain(startX, type) {
             platforms.push({ x: startX + 60, y: 590, w: 100, h: 100, color: '#4a6a3a' });
             // 橋面主體（架設於峽谷上方）
             platforms.push({ x: gapStart, y: bridgeY, w: bridgeW, h: 16, special: 'bridge', color: '#7a6a3a' });
-            // 橋欄杆
-            for (let k = 0; k < 8; k++) {
-                const rx = gapStart + 8 + k * (bridgeW - 16) / 7;
-                boxes.push({ x: Math.floor(rx), y: bridgeY - 40, w: 16, h: 40, metal: false });
-            }
+            // 橋欄杆 — 改用 platform railings 標記，渲染時繪為細欄杆條（不擋路）
             // 右側跳台
             platforms.push({ x: gapEnd, y: 590, w: 100, h: 100, color: '#4a6a3a' });
             // 右側地面引道
@@ -6232,6 +6228,40 @@ function drawBackground(cam, distM) {
 
         // ── 特殊地形：覆寫視覺風格 ──
         if (p.special === 'bridge') {
+            // ── 橋墩（從橋面底部往下延伸到水中／水面下，視覺支撐）──
+            // 在橋面渲染前先畫橋墩，這樣橋面會壓在橋墩上方
+            const pillarBottom = 690;     // 水面下深度（水面 y=640，往下 50px 沒入水中）
+            const pillarTop    = sy + p.h; // 橋面下緣
+            const pillarW      = 18;
+            // 5 道橋墩，平均分佈
+            for (let _pi = 0; _pi < 5; _pi++) {
+                const _px = sx + (p.w - pillarW) * (_pi / 4);
+                // 橋墩主體
+                ctx.fillStyle = '#5a4a22';
+                ctx.fillRect(_px, pillarTop, pillarW, pillarBottom - pillarTop);
+                // 木紋直條
+                ctx.strokeStyle = '#3a2a12'; ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(_px + 6, pillarTop); ctx.lineTo(_px + 6, pillarBottom);
+                ctx.moveTo(_px + 12, pillarTop); ctx.lineTo(_px + 12, pillarBottom);
+                ctx.stroke();
+                // 橋墩外框
+                ctx.strokeStyle = '#3a2a12'; ctx.lineWidth = 1.5;
+                ctx.strokeRect(_px, pillarTop, pillarW, pillarBottom - pillarTop);
+                // 橋墩水面以下半透明（沒入水中視覺）
+                if (640 < pillarBottom) {
+                    ctx.fillStyle = 'rgba(40,80,140,0.30)';
+                    ctx.fillRect(_px, 640, pillarW, pillarBottom - 640);
+                }
+                // 橋墩頂部斜撐（45° 木條連接到橋面，加強支撐感）
+                ctx.strokeStyle = '#5a4a22'; ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(_px + pillarW / 2, pillarTop + 4);
+                ctx.lineTo(_px + pillarW / 2 - 18, pillarTop + 22);
+                ctx.moveTo(_px + pillarW / 2, pillarTop + 4);
+                ctx.lineTo(_px + pillarW / 2 + 18, pillarTop + 22);
+                ctx.stroke();
+            }
             // 大橋橋面：木板紋
             ctx.fillStyle = '#7a6540';
             ctx.fillRect(sx, sy, p.w, p.h);
@@ -6242,12 +6272,21 @@ function drawBackground(cam, distM) {
             ctx.strokeStyle = '#5a4a22';
             ctx.lineWidth = 2;
             ctx.strokeRect(sx, sy, p.w, p.h);
-            // 橋面鋼索提示
-            ctx.strokeStyle = 'rgba(180,160,120,0.6)';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.moveTo(sx, sy); ctx.lineTo(sx + p.w, sy);
-            ctx.stroke();
+            // ── 橋欄杆（細欄杆 + 上方橫條手把）──
+            const railTop = sy - 36;
+            const railBarY = sy - 32;
+            // 上方橫條手把
+            ctx.fillStyle = '#5a4a22';
+            ctx.fillRect(sx + 4, railBarY, p.w - 8, 4);
+            ctx.strokeStyle = '#3a2a12'; ctx.lineWidth = 1;
+            ctx.strokeRect(sx + 4, railBarY, p.w - 8, 4);
+            // 細欄杆豎條（每 50px 一條）
+            const railCount = Math.floor((p.w - 16) / 50) + 1;
+            for (let _ri = 0; _ri < railCount; _ri++) {
+                const _rx = sx + 8 + _ri * ((p.w - 16) / Math.max(1, railCount - 1));
+                ctx.fillStyle = '#5a4a22';
+                ctx.fillRect(_rx - 1.5, railTop, 3, 36);
+            }
             return;
         }
         if (p.special === 'crane') {

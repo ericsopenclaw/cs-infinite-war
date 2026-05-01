@@ -12895,43 +12895,129 @@ function _drawCharAvatar(sx, sy, h, ch, frame) {
 
     ctx.save();
     ctx.lineCap = 'round';
+    const _bc = ch.bodyColor || '#1e3018';
+    const _ac = ch.accentColor || '#88aaff';
+    const _belt = ch.beltColor || '#111108';
 
-    // 後腿
-    ctx.strokeStyle = ch.bodyColor; ctx.lineWidth = h * 0.072;
+    // ── 後腿（含膝甲）──
+    ctx.strokeStyle = _bc; ctx.lineWidth = h * 0.085;
     ctx.beginPath(); ctx.moveTo(sx, hipY + bob * 0.3);
     const lk1x = sx + Math.sin(la2) * legLen * 0.5;
     const lk1y = hipY + Math.cos(la2) * legLen * 0.5 + bob * 0.3;
     ctx.lineTo(lk1x, lk1y);
-    ctx.lineTo(lk1x + Math.sin(la2 * 0.3) * legLen * 0.5, lk1y + Math.abs(Math.cos(la2)) * legLen * 0.5); ctx.stroke();
+    const lf1x = lk1x + Math.sin(la2 * 0.3) * legLen * 0.5;
+    const lf1y = lk1y + Math.abs(Math.cos(la2)) * legLen * 0.5;
+    ctx.lineTo(lf1x, lf1y); ctx.stroke();
+    // 後腿膝甲（深色圓盤）
+    ctx.fillStyle = _belt;
+    ctx.beginPath(); ctx.arc(lk1x, lk1y, h * 0.05, 0, Math.PI*2); ctx.fill();
+    // 後腿靴（黑色矩形含金屬鞋頭）
+    ctx.fillStyle = _belt;
+    ctx.fillRect(lf1x - h*0.06, lf1y - h*0.02, h*0.12, h*0.06);
+    ctx.fillStyle = '#3a3a3a';
+    ctx.fillRect(lf1x + h*0.04, lf1y - h*0.01, h*0.04, h*0.04);
 
-    // 軀幹
-    const tW = h * 0.2;
-    ctx.fillStyle = ch.bodyColor;
-    ctx.fillRect(sx - tW / 2, neckY + bob * 0.3, tW, hipY - neckY);
-    ctx.fillStyle = '#ffffff18';
-    ctx.fillRect(sx - tW / 2 + 1, neckY + bob * 0.3 + 2, tW - 2, (hipY - neckY) * 0.5);
+    // ── 軀幹（戰術背心 + 防彈板 + 配件）──
+    const tW = h * 0.26;
+    const torsoTop = neckY + bob * 0.3;
+    const torsoH = hipY - neckY;
+    // 背心底色
+    ctx.fillStyle = _bc;
+    ctx.fillRect(sx - tW/2 - 1, torsoTop, tW + 2, torsoH);
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 1;
+    ctx.strokeRect(sx - tW/2 - 1, torsoTop, tW + 2, torsoH);
+    // 防彈胸板（中央深色矩形 + 4 顆銀色螺絲）
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(sx - tW/2 + 2, torsoTop + 3, tW - 4, torsoH * 0.55);
+    ctx.fillStyle = '#888';
+    [[-tW*0.32, 0.10], [tW*0.32, 0.10], [-tW*0.32, 0.45], [tW*0.32, 0.45]].forEach(([_dx, _dy]) => {
+        ctx.beginPath(); ctx.arc(sx + _dx, torsoTop + torsoH * _dy, h*0.012, 0, Math.PI*2); ctx.fill();
+    });
+    // 胸板斜紋反光
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    ctx.fillRect(sx - tW/2 + 3, torsoTop + 4, h*0.04, torsoH * 0.45);
+    // 角色色橫紋（accent）
+    ctx.fillStyle = _ac + 'cc';
+    ctx.fillRect(sx - tW/2 + 2, torsoTop + torsoH * 0.30, tW - 4, h*0.025);
+    // 腰帶（深色 + 金屬扣）
+    const beltY = torsoTop + torsoH * 0.78;
+    ctx.fillStyle = _belt;
+    ctx.fillRect(sx - tW/2 - 2, beltY, tW + 4, h*0.06);
+    ctx.fillStyle = '#aaa';
+    ctx.fillRect(sx - h*0.025, beltY + h*0.005, h*0.05, h*0.05);
+    // 腰帶兩側彈匣袋
+    ctx.fillStyle = '#332518';
+    ctx.fillRect(sx - tW/2 - 4, beltY + h*0.06, h*0.06, h*0.08);
+    ctx.fillRect(sx + tW/2 - 2, beltY + h*0.06, h*0.06, h*0.08);
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 0.6;
+    ctx.strokeRect(sx - tW/2 - 4, beltY + h*0.06, h*0.06, h*0.08);
+    ctx.strokeRect(sx + tW/2 - 2, beltY + h*0.06, h*0.06, h*0.08);
 
-    // 前腿
-    ctx.strokeStyle = ch.bodyColor; ctx.lineWidth = h * 0.072;
+    // ── 後背包（朝後肩，類似 _drawPlayer 風格）──
+    ctx.fillStyle = _belt;
+    ctx.fillRect(sx - h*0.18, neckY + bob*0.3 + 3, h*0.10, torsoH * 0.45);
+    ctx.strokeStyle = '#333'; ctx.lineWidth = 1;
+    ctx.strokeRect(sx - h*0.18, neckY + bob*0.3 + 3, h*0.10, torsoH * 0.45);
+    // 背包橫帶
+    ctx.strokeStyle = '#444'; ctx.lineWidth = 0.6;
+    ctx.beginPath(); ctx.moveTo(sx - h*0.18, neckY + bob*0.3 + h*0.06); ctx.lineTo(sx - h*0.08, neckY + bob*0.3 + h*0.06); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(sx - h*0.18, neckY + bob*0.3 + h*0.13); ctx.lineTo(sx - h*0.08, neckY + bob*0.3 + h*0.13); ctx.stroke();
+
+    // ── 前腿（含膝甲 + 靴）──
+    ctx.strokeStyle = _bc; ctx.lineWidth = h * 0.085;
     ctx.beginPath(); ctx.moveTo(sx, hipY + bob * 0.3);
     const lk2x = sx + Math.sin(la) * legLen * 0.5;
     const lk2y = hipY + Math.cos(la) * legLen * 0.5 + bob * 0.3;
     ctx.lineTo(lk2x, lk2y);
-    ctx.lineTo(lk2x + Math.sin(la * 0.3) * legLen * 0.5, lk2y + Math.abs(Math.cos(la)) * legLen * 0.5); ctx.stroke();
+    const lf2x = lk2x + Math.sin(la * 0.3) * legLen * 0.5;
+    const lf2y = lk2y + Math.abs(Math.cos(la)) * legLen * 0.5;
+    ctx.lineTo(lf2x, lf2y); ctx.stroke();
+    // 前腿膝甲
+    ctx.fillStyle = _belt;
+    ctx.beginPath(); ctx.arc(lk2x, lk2y, h * 0.05, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = _ac + '88'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(lk2x, lk2y, h * 0.05, 0, Math.PI*2); ctx.stroke();
+    // 前腿靴
+    ctx.fillStyle = _belt;
+    ctx.fillRect(lf2x - h*0.06, lf2y - h*0.02, h*0.12, h*0.06);
+    ctx.fillStyle = '#3a3a3a';
+    ctx.fillRect(lf2x + h*0.04, lf2y - h*0.01, h*0.04, h*0.04);
 
-    // 手臂
-    ctx.strokeStyle = ch.bodyColor; ctx.lineWidth = h * 0.065;
-    ctx.beginPath(); ctx.moveTo(sx, shouldY + bob * 0.3);
-    ctx.lineTo(sx + h * 0.22, shouldY + h * 0.12 + bob * 0.3); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(sx, shouldY + bob * 0.3);
-    ctx.lineTo(sx - h * 0.18, shouldY + h * 0.15 + bob * 0.3); ctx.stroke();
+    // ── 雙臂（含肩甲 + 護腕 + 手套）──
+    const shouldX = sx;
+    const shouldYBob = shouldY + bob * 0.3;
+    // 肩甲（accent 色圓盤蓋在肩膀）
+    ctx.fillStyle = _ac + 'cc';
+    [-h*0.13, h*0.13].forEach(_dx => {
+        ctx.beginPath(); ctx.arc(shouldX + _dx, shouldYBob, h*0.05, 0, Math.PI*2); ctx.fill();
+    });
+    // 持槍手臂（前臂）
+    ctx.strokeStyle = _bc; ctx.lineWidth = h * 0.072;
+    const armR_x1 = shouldX + h*0.13;
+    const armR_y1 = shouldYBob;
+    const armR_x2 = shouldX + h*0.22;
+    const armR_y2 = shouldYBob + h*0.12;
+    ctx.beginPath(); ctx.moveTo(armR_x1, armR_y1); ctx.lineTo(armR_x2, armR_y2); ctx.stroke();
+    // 護腕（手腕關節）
+    ctx.fillStyle = _belt;
+    ctx.beginPath(); ctx.arc(armR_x2, armR_y2, h*0.025, 0, Math.PI*2); ctx.fill();
+    // 手套（手腕末端深色塊）
+    ctx.fillStyle = '#222';
+    ctx.fillRect(armR_x2 - h*0.025, armR_y2 - h*0.015, h*0.05, h*0.04);
+    // 另一手臂（後手）
+    ctx.strokeStyle = _bc; ctx.lineWidth = h * 0.065;
+    const armL_x2 = shouldX - h*0.18;
+    const armL_y2 = shouldYBob + h*0.15;
+    ctx.beginPath(); ctx.moveTo(shouldX - h*0.13, shouldYBob); ctx.lineTo(armL_x2, armL_y2); ctx.stroke();
+    // 後手手套
+    ctx.fillStyle = '#222';
+    ctx.fillRect(armL_x2 - h*0.025, armL_y2 - h*0.015, h*0.05, h*0.04);
 
     // ── 頭部（使用共用角色頭部函式）──
     const hY = headY + bob * 0.3;
     const vp = 0.75 + Math.sin(t * 2.8) * 0.25;
     const cid = ch.id || 'alpha';
     _drawCharHeadDetail(sx, hY, headR, cid, ch, 1, vp);
-    // old per-character head code has been moved to _drawCharHeadDetail
     ctx.lineWidth = 1;
     ctx.restore();
 }

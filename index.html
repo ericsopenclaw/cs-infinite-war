@@ -9478,6 +9478,7 @@ class Game {
                 ally._lastProgressX = ally.x;
                 ally._teleportCD = 0;
                 ally._offScreenT = 0; // 脫離畫面累積時間（用於模擬「後方戰鬥」延遲）
+                ally._maxX = ally.x;  // 結算用：個人行軍距離（每幀更新）
                 this.allyBots.push(ally);
             }
         }
@@ -10314,6 +10315,8 @@ class Game {
                 //   2.5 ~ 8s 脫螢：若身邊沒近敵 且 卡死 >1.5s 或 落後 >1500px → 瞬移；身邊還有敵人 → 繼續等
                 //   > 8s 脫螢：強制瞬移（不該再讓玩家等下去）
                 ally._teleportCD = Math.max(0, (ally._teleportCD || 0) - dt);
+                // 行軍距離追蹤：每幀記錄最遠 x（死亡後凍結在死亡位置）
+                if (!ally.dead && ally.x > (ally._maxX || 0)) ally._maxX = ally.x;
                 const _progressDelta = Math.abs(ally.x - (ally._lastProgressX ?? ally.x));
                 if (_progressDelta > 30) {
                     ally._lastProgressX = ally.x;
@@ -12330,22 +12333,27 @@ class Game {
                 ctx.strokeStyle='#1a3050'; ctx.lineWidth=1;
                 ctx.beginPath(); ctx.moveTo(RP_X+10, RP_Y+30); ctx.lineTo(RP_X+RP_W-10, RP_Y+30); ctx.stroke();
 
-                // 欄標題（英文，小字）
-                ctx.font='bold 10px Courier New'; ctx.fillStyle='#5a7890'; ctx.textAlign='left';
+                // 欄標題（中文、字體加大避免擠在一起）
+                ctx.font='bold 12px Courier New'; ctx.fillStyle='#7a9aaa'; ctx.textAlign='center';
                 const _hdrY = RP_Y + 44;
+                // 重新分配欄位寬度（移除 MVP 欄，新增行軍距離欄；勳章欄縮窄）
                 const _colX = {
-                    rating: RP_X + 16, avatar: RP_X + 116, info: RP_X + 150,
-                    kd: RP_X + 296, hs: RP_X + 366,
-                    dmg: RP_X + 446, med: RP_X + RP_W - 186, mvp: RP_X + RP_W - 62,
+                    rating: RP_X + 16,    // 評級（左固定）
+                    avatar: RP_X + 116,   // 頭像
+                    info:   RP_X + 150,   // 角色名/稱號
+                    kd:     RP_X + 296,   // 擊殺
+                    hs:     RP_X + 366,   // 爆頭/近戰
+                    dmg:    RP_X + 446,   // 輸出/承傷
+                    march:  RP_X + RP_W - 192,  // 行軍距離（新增）
+                    med:    RP_X + RP_W - 96,   // 勳章（縮到右側）
                 };
                 ctx.fillText('評級', _colX.rating + 30, _hdrY);
-                ctx.textAlign='center';
                 ctx.fillText('角色', _colX.info + 72, _hdrY);
                 ctx.fillText('擊殺', _colX.kd + 30, _hdrY);
                 ctx.fillText('爆頭 / 近戰', _colX.hs + 35, _hdrY);
-                ctx.fillText('輸出 / 承傷', _colX.dmg + 55, _hdrY);
+                ctx.fillText('輸出 / 承傷', _colX.dmg + 70, _hdrY);
+                ctx.fillText('行軍距離', _colX.march + 40, _hdrY);
                 ctx.fillText('貢獻勳章', _colX.med + 38, _hdrY);
-                ctx.fillText('MVP', _colX.mvp + 14, _hdrY);
                 ctx.textAlign='left';
 
                 // 每位成員一卡（拉高填滿右側面板，避免下方留空 + 修正軍階英文壓底框線）
@@ -12438,6 +12446,47 @@ class Game {
                     ctx.strokeStyle = avBorder;
                     ctx.lineWidth = 2.5;
                     ctx.beginPath(); ctx.arc(avX, avY, avR, 0, Math.PI*2); ctx.stroke();
+
+                    // ── MVP 徽章（蓋在頭像右上角，類似勳章貼紙）──
+                    if (isMvp) {
+                        const tP = Date.now() * 0.003;
+                        const _bx = avX + avR * 0.72, _by = avY - avR * 0.72;
+                        ctx.save();
+                        ctx.translate(_bx, _by);
+                        // 旋轉光芒（6 束）
+                        const _glowPulse = 0.7 + 0.3 * Math.sin(tP * 2);
+                        ctx.shadowColor = '#ffdd00'; ctx.shadowBlur = 10 * _glowPulse;
+                        ctx.strokeStyle = `rgba(255,220,0,${0.6 * _glowPulse})`;
+                        ctx.lineWidth = 1.2;
+                        for (let _g = 0; _g < 6; _g++) {
+                            const _a = tP + _g * Math.PI / 3;
+                            ctx.beginPath();
+                            ctx.moveTo(Math.cos(_a) * 11, Math.sin(_a) * 11);
+                            ctx.lineTo(Math.cos(_a) * 16, Math.sin(_a) * 16);
+                            ctx.stroke();
+                        }
+                        ctx.shadowBlur = 0;
+                        // 金幣底（球形漸層）
+                        const _bgGrad = ctx.createRadialGradient(-2, -2, 1, 0, 0, 12);
+                        _bgGrad.addColorStop(0, '#fff8b0');
+                        _bgGrad.addColorStop(0.4, '#ffdd44');
+                        _bgGrad.addColorStop(1, '#996600');
+                        ctx.fillStyle = _bgGrad;
+                        ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI*2); ctx.fill();
+                        // 金邊
+                        ctx.strokeStyle = '#cc8800'; ctx.lineWidth = 1.5;
+                        ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI*2); ctx.stroke();
+                        // 中央 MVP 文字
+                        ctx.fillStyle = '#5a3a00';
+                        ctx.font = 'bold 8px Courier New';
+                        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                        ctx.fillText('MVP', 0, 0);
+                        ctx.textBaseline = 'alphabetic';
+                        // 高光
+                        ctx.fillStyle = 'rgba(255,255,255,0.6)';
+                        ctx.beginPath(); ctx.arc(-3, -4, 2, 0, Math.PI*2); ctx.fill();
+                        ctx.restore();
+                    }
 
                     // 角色名 + 稱號
                     ctx.textAlign = 'left';
@@ -12538,6 +12587,29 @@ class Game {
                     ctx.font = '10px Courier New'; ctx.fillStyle = '#cc99ff';
                     ctx.fillText(`⚡ 技能 ×${s.skills}`, _colX.dmg, ry + 88);
 
+                    // ── 行軍距離 ──（玩家用 playerMaxX，隊友用各自 _maxX）
+                    const _marchX = s.isPlayer
+                        ? (this.playerMaxX || 0)
+                        : (s.member._maxX || s.member.x || 0);
+                    const _marchM = Math.max(0, Math.floor(_marchX / 20));
+                    ctx.textAlign = 'center';
+                    ctx.font = 'bold 22px Courier New';
+                    ctx.fillStyle = _marchM >= 1000 ? '#ffdd44' : '#88ccee';
+                    if (_marchM >= 2000) { ctx.shadowColor = '#ffaa44'; ctx.shadowBlur = 6; }
+                    ctx.fillText(`${_marchM >= 1000 ? (_marchM/1000).toFixed(1)+'K' : _marchM}`, _colX.march + 40, ry + 44);
+                    ctx.shadowBlur = 0;
+                    ctx.font = 'bold 10px Courier New'; ctx.fillStyle = '#7a9aaa';
+                    ctx.fillText('M', _colX.march + 40, ry + 60);
+                    // 進度條（最大值取整隊最遠者）
+                    const _maxMarchM = Math.max(100, ..._scored.map(sc => Math.floor((sc.isPlayer ? (this.playerMaxX || 0) : (sc.member._maxX || sc.member.x || 0)) / 20)));
+                    ctx.fillStyle = 'rgba(120,200,255,0.18)';
+                    ctx.fillRect(_colX.march + 6, ry + 70, 68, 4);
+                    const _mGr = ctx.createLinearGradient(_colX.march + 6, 0, _colX.march + 74, 0);
+                    _mGr.addColorStop(0, '#4488cc'); _mGr.addColorStop(1, '#88ccff');
+                    ctx.fillStyle = _mGr;
+                    ctx.fillRect(_colX.march + 6, ry + 70, 68 * Math.min(1, _marchM / _maxMarchM), 4);
+                    ctx.textAlign = 'left';
+
                     // 勳章圖示（2x3 小格）
                     const memMedals = [];
                     if (s.kills >= 10) memMedals.push('💀');
@@ -12553,96 +12625,6 @@ class Game {
                         ctx.fillText(ic, mx, my);
                     });
 
-                    // MVP 奢華徽章（眩光+鑲金+旋轉光芒）
-                    if (isMvp) {
-                        const mvpX = _colX.mvp + 14, mvpY = ry + _cardH/2;
-                        const tP = Date.now() * 0.002;
-
-                        ctx.save();
-                        ctx.translate(mvpX, mvpY);
-
-                        // 層 1：外層放射光芒（12 束旋轉）— 長度收斂避免超出面板邊
-                        const rayCount = 12;
-                        for (let ri2 = 0; ri2 < rayCount; ri2++) {
-                            const ang = tP + (ri2 / rayCount) * Math.PI * 2;
-                            const len = 22 + (ri2 % 2 === 0 ? 4 : 0);
-                            const grd = ctx.createLinearGradient(0, 0, Math.cos(ang) * len, Math.sin(ang) * len);
-                            grd.addColorStop(0, 'rgba(255,220,0,0.85)');
-                            grd.addColorStop(0.6, 'rgba(255,180,0,0.4)');
-                            grd.addColorStop(1, 'rgba(255,215,0,0)');
-                            ctx.strokeStyle = grd;
-                            ctx.lineWidth = ri2 % 2 === 0 ? 2.5 : 1.2;
-                            ctx.beginPath();
-                            ctx.moveTo(Math.cos(ang) * 16, Math.sin(ang) * 16);
-                            ctx.lineTo(Math.cos(ang) * len, Math.sin(ang) * len);
-                            ctx.stroke();
-                        }
-
-                        // 層 2：徽章底座（3D 金屬球體）
-                        const bgGr = ctx.createRadialGradient(-4, -4, 2, 0, 0, 18);
-                        bgGr.addColorStop(0, '#fff8c0');
-                        bgGr.addColorStop(0.3, '#ffee44');
-                        bgGr.addColorStop(0.7, '#cc8800');
-                        bgGr.addColorStop(1, '#664400');
-                        ctx.fillStyle = bgGr;
-                        ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI*2); ctx.fill();
-
-                        // 層 3：內圈金邊（脈動）
-                        const pulse = 1 + Math.sin(tP * 3) * 0.08;
-                        ctx.shadowColor = '#ffee00'; ctx.shadowBlur = 14 * pulse;
-                        ctx.strokeStyle = '#fff3a0';
-                        ctx.lineWidth = 2;
-                        ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.stroke();
-                        ctx.shadowBlur = 0;
-
-                        // 層 4：外圈鑲嵌
-                        ctx.strokeStyle = '#996600';
-                        ctx.lineWidth = 1;
-                        ctx.beginPath(); ctx.arc(0, 0, 19, 0, Math.PI*2); ctx.stroke();
-
-                        // 層 5：內部裝飾圓點（鑽石般的反光）
-                        for (let sp = 0; sp < 8; sp++) {
-                            const spa = (sp / 8) * Math.PI * 2 + tP * 0.5;
-                            const sx = Math.cos(spa) * 11, sy = Math.sin(spa) * 11;
-                            ctx.fillStyle = '#fff8d0';
-                            ctx.beginPath(); ctx.arc(sx, sy, 0.8, 0, Math.PI*2); ctx.fill();
-                        }
-
-                        // 層 6：中央大星（帶放射狀反光）
-                        ctx.save();
-                        ctx.rotate(Math.sin(tP * 0.8) * 0.12);
-                        // 星形陰影底
-                        ctx.fillStyle = '#664400';
-                        ctx.font = 'bold 22px Courier New';
-                        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-                        ctx.fillText('★', 1, 1);
-                        // 主星
-                        const starGr = ctx.createLinearGradient(0, -12, 0, 12);
-                        starGr.addColorStop(0, '#ffffff');
-                        starGr.addColorStop(0.5, '#ffee44');
-                        starGr.addColorStop(1, '#cc7700');
-                        ctx.fillStyle = starGr;
-                        ctx.shadowColor = '#fff'; ctx.shadowBlur = 6;
-                        ctx.fillText('★', 0, 0);
-                        ctx.restore();
-
-                        // 層 7：MVP 文字（發光）
-                        ctx.font = 'bold 10px Courier New';
-                        ctx.fillStyle = '#fff3a0';
-                        ctx.textAlign = 'center';
-                        ctx.shadowColor = '#ff9900'; ctx.shadowBlur = 6;
-                        ctx.fillText('MVP', 0, 18);
-                        ctx.shadowBlur = 0;
-
-                        // 層 8：高光點（鏡面反射）
-                        ctx.fillStyle = 'rgba(255,255,255,0.75)';
-                        ctx.beginPath(); ctx.ellipse(-6, -8, 5, 2.5, -0.5, 0, Math.PI*2); ctx.fill();
-                        ctx.fillStyle = 'rgba(255,255,255,0.35)';
-                        ctx.beginPath(); ctx.arc(6, 6, 2, 0, Math.PI*2); ctx.fill();
-
-                        ctx.restore();
-                        ctx.textBaseline = 'alphabetic';
-                    }
                 });
 
                 // 提前定義 bannerY + bannerA 供下方大數據橫幅使用

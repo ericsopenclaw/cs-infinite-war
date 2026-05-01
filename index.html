@@ -12505,16 +12505,15 @@ function _drawCharHeadDetail(sx, hY, r, cid, c, f, vp) {
         ctx.quadraticCurveTo(sx + r*1.05, hY - r*0.20, sx + r*0.92, hY + r*0.05);
         ctx.lineTo(sx + r*0.78, hY - r*0.10);
         ctx.closePath(); ctx.fill();
-        // 3. 戰術眼罩（橫過雙眼的黑色長條 — 標誌性 spec ops 風）
+        // 3. 戰術眼罩（橫過雙眼的黑色窄條 — 軍事神秘風，看不到眼睛）
         ctx.fillStyle = '#0a0a0a';
-        ctx.fillRect(sx - r*0.78, hY - r*0.18, r*1.56, r*0.20);
-        // 眼罩青色光（科技感）
+        ctx.fillRect(sx - r*0.78, hY - r*0.15, r*1.56, r*0.16);
+        // 眼罩內細掃描線（青色科技感，但僅一條細線，無眼形）
         ctx.fillStyle = ac;
-        ctx.fillRect(sx - r*0.74, hY - r*0.14, r*1.48, r*0.05);
-        // 雙眼小亮點（眼罩內透出）
-        ctx.fillStyle = '#fff';
-        ctx.beginPath(); ctx.arc(sx - r*0.30, hY - r*0.10, r*0.04, 0, Math.PI*2); ctx.fill();
-        ctx.beginPath(); ctx.arc(sx + r*0.30, hY - r*0.10, r*0.04, 0, Math.PI*2); ctx.fill();
+        ctx.fillRect(sx - r*0.74, hY - r*0.10, r*1.48, r*0.02);
+        // 眼罩下緣金屬反光
+        ctx.fillStyle = 'rgba(255,255,255,0.20)';
+        ctx.fillRect(sx - r*0.74, hY + r*0.00, r*1.48, r*0.01);
         // 4. 鼻樑陰影
         ctx.fillStyle = 'rgba(60,30,10,0.4)';
         ctx.beginPath();
@@ -12844,36 +12843,18 @@ function _drawCharHeadDetail(sx, hY, r, cid, c, f, vp) {
         ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(0.6, r*0.06);
         ctx.strokeRect(sx - r*0.18, hY - r*0.85, r*0.36, r*0.65);
         ctx.strokeRect(sx - r*0.50, hY - r*0.55, r*1.00, r*0.30);
-        // 4. 雙眉毛（黑色短弧 — 顯示專注神情）
-        ctx.strokeStyle = '#3a2810'; ctx.lineWidth = Math.max(0.8, r*0.08);
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(sx - r*0.45, hY + r*0.05);
-        ctx.quadraticCurveTo(sx - r*0.30, hY - r*0.02, sx - r*0.15, hY + r*0.05);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(sx + r*0.15, hY + r*0.05);
-        ctx.quadraticCurveTo(sx + r*0.30, hY - r*0.02, sx + r*0.45, hY + r*0.05);
-        ctx.stroke();
-        // 5. 雙眼（黑色圓點 + 白色高光 — 大眼專注感）
-        [-r*0.30, r*0.30].forEach(_dx => {
-            // 眼白
-            ctx.fillStyle = '#fff';
-            ctx.beginPath(); ctx.ellipse(sx + _dx, hY + r*0.18, r*0.14, r*0.10, 0, 0, Math.PI*2); ctx.fill();
-            // 瞳孔
-            ctx.fillStyle = '#1a1208';
-            ctx.beginPath(); ctx.arc(sx + _dx, hY + r*0.18, r*0.06, 0, Math.PI*2); ctx.fill();
-            // 高光
-            ctx.fillStyle = '#fff';
-            ctx.beginPath(); ctx.arc(sx + _dx + r*0.02, hY + r*0.16, r*0.02, 0, Math.PI*2); ctx.fill();
-        });
-        // 6. 鼻子（小三角陰影 — 在面罩上方）
-        ctx.fillStyle = 'rgba(150,100,60,0.4)';
-        ctx.beginPath();
-        ctx.moveTo(sx - r*0.05, hY + r*0.30);
-        ctx.lineTo(sx + r*0.05, hY + r*0.30);
-        ctx.lineTo(sx, hY + r*0.45);
-        ctx.closePath(); ctx.fill();
+        // 4. 軍事神秘風眼罩 — 帽簷下方深色陰影帶（看不到眼睛，僅見一條暗影）
+        ctx.fillStyle = 'rgba(20,15,8,0.85)';
+        ctx.fillRect(sx - r*0.62, hY - r*0.02, r*1.24, r*0.18);
+        // 眼罩內紅色十字光（醫療科技感 — 兩個小紅 LED 點）
+        ctx.fillStyle = '#ff3344';
+        ctx.shadowColor = '#ff4444'; ctx.shadowBlur = 4;
+        ctx.beginPath(); ctx.arc(sx - r*0.30, hY + r*0.07, r*0.025, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx + r*0.30, hY + r*0.07, r*0.025, 0, Math.PI*2); ctx.fill();
+        ctx.shadowBlur = 0;
+        // 眼罩下緣金屬高光
+        ctx.fillStyle = 'rgba(255,255,255,0.18)';
+        ctx.fillRect(sx - r*0.58, hY + r*0.14, r*1.16, r*0.015);
         // 7. 醫療口罩（白色 — 從鼻樑下方覆蓋到下巴 — 標誌性醫護用品）
         ctx.fillStyle = '#f0f8fc';
         ctx.beginPath();
@@ -12958,48 +12939,44 @@ function _drawCharHeadDetail(sx, hY, r, cid, c, f, vp) {
         ctx.closePath(); ctx.fill();
         ctx.strokeStyle = '#3a2808'; ctx.lineWidth = Math.max(0.6, r*0.06);
         ctx.stroke();
-        // 4. 焊接護目鏡（推到帽簷上方 — 標誌性工程師「推上去」造型，保留視覺特徵）
-        // 護目鏡黑色帶（橫過帽身正面）
-        ctx.fillStyle = '#1a1208';
-        ctx.fillRect(sx - r*0.70, hY - r*0.50, r*1.40, r*0.10);
-        // 雙圓鏡片（推上去後在帽身正面看到的兩顆綠玻璃眼）
-        [-r*0.35, r*0.35].forEach(_dx => {
-            ctx.fillStyle = '#0a0a06';
-            ctx.beginPath(); ctx.arc(sx + _dx, hY - r*0.45, r*0.20, 0, Math.PI*2); ctx.fill();
-            ctx.fillStyle = vc;
-            ctx.beginPath(); ctx.arc(sx + _dx, hY - r*0.45, r*0.15, 0, Math.PI*2); ctx.fill();
-            ctx.fillStyle = 'rgba(255,255,255,0.55)';
-            ctx.beginPath(); ctx.arc(sx + _dx - r*0.05, hY - r*0.50, r*0.04, 0, Math.PI*2); ctx.fill();
-        });
+        // 4. 焊接護目鏡（推到帽簷上方 — 標誌性工程師「推上去」造型；改為水平窄條，避免雙眼錯覺）
+        ctx.fillStyle = '#0a0a06';
+        ctx.fillRect(sx - r*0.62, hY - r*0.55, r*1.24, r*0.18);
+        // 鏡片內黃綠玻璃條（單一橫條，非雙眼形）
+        ctx.fillStyle = vc;
+        ctx.fillRect(sx - r*0.58, hY - r*0.51, r*1.16, r*0.10);
+        // 鏡片高光細條
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.fillRect(sx - r*0.50, hY - r*0.49, r*0.30, r*0.03);
         // 護目鏡綁帶（繞到頭後）
         ctx.strokeStyle = '#1a1208'; ctx.lineWidth = Math.max(0.7, r*0.07);
         ctx.beginPath();
-        ctx.moveTo(sx - r*0.55, hY - r*0.45);
-        ctx.lineTo(sx - r*0.92, hY - r*0.45);
+        ctx.moveTo(sx - r*0.62, hY - r*0.46);
+        ctx.lineTo(sx - r*0.92, hY - r*0.46);
         ctx.stroke();
         ctx.beginPath();
-        ctx.moveTo(sx + r*0.55, hY - r*0.45);
-        ctx.lineTo(sx + r*0.92, hY - r*0.45);
+        ctx.moveTo(sx + r*0.62, hY - r*0.46);
+        ctx.lineTo(sx + r*0.92, hY - r*0.46);
         ctx.stroke();
-        // 5. 雙粗眉（黑色濃眉 — 工人剛毅感）
-        ctx.fillStyle = '#241808';
-        ctx.fillRect(sx - r*0.55, hY + r*0.10, r*0.32, r*0.08);
-        ctx.fillRect(sx + r*0.23, hY + r*0.10, r*0.32, r*0.08);
-        // 6. 雙眼（小黑點 — 銳利眼神）
-        ctx.fillStyle = '#1a1208';
-        ctx.beginPath(); ctx.arc(sx - r*0.30, hY + r*0.22, r*0.06, 0, Math.PI*2); ctx.fill();
-        ctx.beginPath(); ctx.arc(sx + r*0.30, hY + r*0.22, r*0.06, 0, Math.PI*2); ctx.fill();
-        // 眼睛高光
-        ctx.fillStyle = '#fff';
-        ctx.beginPath(); ctx.arc(sx - r*0.28, hY + r*0.20, r*0.02, 0, Math.PI*2); ctx.fill();
-        ctx.beginPath(); ctx.arc(sx + r*0.32, hY + r*0.20, r*0.02, 0, Math.PI*2); ctx.fill();
-        // 7. 鼻子（明顯的工人鼻 — 大塊三角陰影）
+        // 5. 軍事神秘風眼罩（橫過雙眼的暗影帶 — 看不到眼睛，僅戰術視野遮罩）
+        ctx.fillStyle = 'rgba(15,10,5,0.92)';
+        ctx.fillRect(sx - r*0.65, hY + r*0.10, r*1.30, r*0.18);
+        // 眼罩內金色掃描線（工程師夜視儀感）
+        ctx.fillStyle = '#ffaa22';
+        ctx.fillRect(sx - r*0.60, hY + r*0.16, r*1.20, r*0.025);
+        // 兩端定位指示燈（小金點，但不像眼睛）
+        ctx.fillStyle = '#ffd44a';
+        ctx.shadowColor = '#ffd44a'; ctx.shadowBlur = 3;
+        ctx.fillRect(sx - r*0.62, hY + r*0.20, r*0.04, r*0.04);
+        ctx.fillRect(sx + r*0.58, hY + r*0.20, r*0.04, r*0.04);
+        ctx.shadowBlur = 0;
+        // 6. 鼻子（小塊陰影）
         ctx.fillStyle = 'rgba(120,80,40,0.5)';
         ctx.beginPath();
-        ctx.moveTo(sx - r*0.10, hY + r*0.32);
-        ctx.lineTo(sx + r*0.10, hY + r*0.32);
-        ctx.lineTo(sx + r*0.08, hY + r*0.55);
-        ctx.lineTo(sx - r*0.08, hY + r*0.55);
+        ctx.moveTo(sx - r*0.08, hY + r*0.32);
+        ctx.lineTo(sx + r*0.08, hY + r*0.32);
+        ctx.lineTo(sx + r*0.06, hY + r*0.55);
+        ctx.lineTo(sx - r*0.06, hY + r*0.55);
         ctx.closePath(); ctx.fill();
         // 8. 大鬍子（覆蓋下半臉 — 工程師鬍鬚標誌）
         ctx.fillStyle = '#3a2810';

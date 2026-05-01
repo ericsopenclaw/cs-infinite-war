@@ -5669,29 +5669,31 @@ class Bot extends Character {
         if (target.dead) return false;
         const dx = target.x - this.x;
         const dy = (target.y - target.getH() * 0.5) - (this.y - this.getH() * 0.5);
-        const dist = Math.sqrt(dx * dx + dy * dy);
+        const distSq = dx * dx + dy * dy;
 
-        // 目標在草叢中：視野範圍縮減為 40%
         let effectiveRange = this.visionRange || 700;
-        let targetInGrass = false;
+        // 預先以 squared distance 過濾（避免 Math.sqrt + 後續草叢迴圈）
+        if (distSq > effectiveRange * effectiveRange) return false;
+
+        // 草叢視野削減（只在範圍內才檢查）
+        let effectiveRangeSq = effectiveRange * effectiveRange;
         for (const g of tallGrass) {
             if (target.x > g.x && target.x < g.x + g.w && target.y > g.y && target.y <= g.y + g.h + 20) {
-                targetInGrass = true; break;
+                effectiveRangeSq *= 0.16; // 0.40^2
+                if (Math.random() < 0.50) return false;
+                break;
             }
         }
-        if (targetInGrass) {
-            effectiveRange *= 0.40;
-            // 50% 機率完全偵測不到
-            if (Math.random() < 0.50) return false;
-        }
-        if (dist > effectiveRange) return false;
+        if (distSq > effectiveRangeSq) return false;
 
-        // 射線檢測（大樹也會阻擋視線）
-        const steps = Math.ceil(dist / 10);
+        // 射線檢測（步距 10→24，計算量減少 ~58%；對 visual 影響極小）
+        const dist = Math.sqrt(distSq);
+        const steps = Math.max(2, Math.ceil(dist / 24));
+        const _baseY = this.y - this.getH() * 0.5;
         for (let s = 1; s < steps; s++) {
             const t  = s / steps;
             const rx = this.x + dx * t;
-            const ry = (this.y - this.getH() * 0.5) + dy * t;
+            const ry = _baseY + dy * t;
             for (const rect of solidRects) {
                 if (rx > rect.x && rx < rect.x + rect.w && ry > rect.y && ry < rect.y + rect.h) {
                     return false;
@@ -9844,6 +9846,8 @@ class Game {
         if (this.mode === 'squad') {
             // 軍團模式：隊友攻擊敵人，敵人攻擊玩家+隊友
             const enemyTargets = [this.player, ...this.allyBots.filter(a => !a.dead)];
+            // 預先計算活敵清單，給 4 個隊友 update 共用（原本每個隊友都重新 filter 一次）
+            const _livingBotsCache = this.bots.filter(b => !b.dead);
             this.bots.forEach(bot => bot.update(dt, this.allCharacters, enemyTargets));
 
             // ── 隊友更新前水域預防：若下一幀將掉入水中 → 強制急停 ──
@@ -9869,7 +9873,7 @@ class Game {
             this.allyBots.forEach(ally => {
                 // 不可加 if (!ally.dead) ── 死亡後仍需呼叫 update 以推進 dyingPhase 1→2→3 倒地動畫；
                 // Bot.update 與 Character.update 內部會在 dead 狀態走簡化分支（重力 + 倒地 + 淡出）並提前 return
-                ally.update(dt, this.allCharacters, this.bots.filter(b => !b.dead));
+                ally.update(dt, this.allCharacters, _livingBotsCache);
             });
             // ── 隊友智能跟隨：角色定位陣型 + 快速跟上玩家 ──
             // 角色定位分類
@@ -9913,7 +9917,7 @@ class Game {
 
             this.allyBots.forEach((ally, ai) => {
                 if (ally.dead) return;
-                const enemies = this.bots.filter(b => !b.dead);
+                const enemies = _livingBotsCache;  // 重用上方預算好的清單，避免每隊友 filter 一次
                 const baseSpeed = ally.speed || 5;
                 const playerX = this.player.x;
                 const playerY = this.player.y;

@@ -344,68 +344,121 @@ const _N = BGM_NOTE;
 // 各 16th-step 元素：m=主旋律 b=低音 lead=副旋律(高八度) pad=和弦持續音 d='kick'/'snare'/'hat'/0
 // 主旋律(triangle) + 副旋律(square 較尖銳) + 低音(saw) + pad(sine 持續) + 鼓組
 const BGM_TRACKS = {
-    // ── 主選單 78bpm，A 自然小調，4 段 64 步：行進序奏 / 主題A / 主題B / 高潮收束 ──
+    // ════════════════════════════════════════════════════════════
+    // 主選單 78bpm — 8 段 128 步：寧靜序奏 → 主題綻放 → 沉思橋段 → 變奏 → 蓄勢 → 高潮綻放 → 低吟 → 收束
+    // ════════════════════════════════════════════════════════════
     menu: { bpm:78, steps:[
-        // §1 行進序奏（鼓 + 低音，旋律稀疏）
-        {m:_N.E4,b:_N.A2,d:'kick'},{m:0,b:0,d:'hat'},   {m:0,b:0,d:0},        {m:_N.E4,b:0,d:'hat'},
-        {m:_N.A4,b:_N.A2,d:'snare'},{m:0,b:0,d:'hat'},  {m:_N.G4,b:_N.A2,d:0},{m:_N.E4,b:0,d:'hat'},
-        {m:_N.D4,b:_N.F2,d:'kick'},{m:_N.E4,b:0,d:'hat'},{m:_N.D4,b:0,d:0},   {m:_N.C4,b:0,d:'hat'},
-        {m:_N.A3,b:_N.F2,d:'snare'},{m:0,b:0,d:'hat'},  {m:_N.C4,b:_N.F2,d:0},{m:_N.D4,b:0,d:'hat'},
-        // §2 主題A（旋律加密 + pad）
-        {m:_N.E4,b:_N.A2,lead:_N.A5,pad:_N.E4,d:'kick'},{m:0,b:0,d:'hat'},   {m:_N.G4,b:0,d:0},          {m:_N.A4,b:0,d:'hat'},
-        {m:_N.B4,b:_N.A2,d:'snare'},                    {m:_N.A4,b:0,d:'hat'},{m:_N.G4,b:_N.A2,d:0},     {m:_N.E4,b:0,d:'hat'},
-        {m:_N.D4,b:_N.G2,lead:_N.B5,d:'kick'},          {m:0,b:0,d:'hat'},   {m:_N.E4,b:0,d:0},          {m:_N.G4,b:0,d:'hat'},
-        {m:_N.A4,b:_N.G2,d:'snare'},                    {m:_N.G4,b:0,d:'hat'},{m:_N.E4,b:_N.G2,d:0},     {m:_N.D4,b:0,d:'hat'},
-        // §3 主題B（轉F調感 — 從低音 F 開始，旋律走高）
-        {m:_N.F4,b:_N.F2,pad:_N.A4,d:'kick'},           {m:0,b:0,d:'hat'},   {m:_N.A4,b:0,d:0},          {m:_N.C5,b:0,d:'hat'},
-        {m:_N.D5,b:_N.F2,d:'snare'},                    {m:_N.C5,b:0,d:'hat'},{m:_N.A4,b:0,d:0},          {m:_N.G4,b:0,d:'hat'},
-        {m:_N.E4,b:_N.E2,lead:_N.E5,d:'kick'},          {m:0,b:0,d:'hat'},   {m:_N.G4,b:0,d:0},          {m:_N.B4,b:0,d:'hat'},
-        {m:_N.C5,b:_N.E2,d:'snare'},                    {m:_N.B4,b:0,d:'hat'},{m:_N.A4,b:_N.E2,d:0},     {m:_N.G4,b:0,d:'hat'},
-        // §4 高潮收束（雙聲部 + 重鼓）
-        {m:_N.A4,b:_N.A2,lead:_N.A5,pad:_N.E5,d:'kick'},{m:0,b:0,d:'snare'}, {m:_N.E5,b:0,d:0},          {m:_N.A5,b:0,d:'hat'},
-        {m:_N.G5,b:_N.A2,d:'snare'},                    {m:_N.E5,b:0,d:'hat'},{m:_N.D5,b:_N.A2,d:'kick'},{m:_N.C5,b:0,d:'hat'},
-        {m:_N.B4,b:_N.E2,lead:_N.B5,d:'kick'},          {m:0,b:0,d:'hat'},   {m:_N.A4,b:0,d:'snare'},   {m:_N.E4,b:0,d:'hat'},
-        {m:_N.A4,b:_N.A2,d:'kick'},                     {m:_N.E4,b:0,d:'snare'},{m:_N.A3,b:0,d:0},        {m:0,b:0,d:0},
+        // §1 寧靜序奏（pad sustain + 稀疏 kick — 大戰前的寂靜）
+        {m:0,b:_N.A2,pad:_N.A3,d:'kick'},{m:0,b:0,d:0},{m:0,b:0,d:0},{m:0,b:0,d:'hat'},
+        {m:_N.E4,b:_N.A2,d:0},{m:0,b:0,d:0},{m:0,b:0,d:0},{m:0,b:0,d:'hat'},
+        {m:0,b:_N.F2,pad:_N.F3,d:'kick'},{m:0,b:0,d:0},{m:0,b:0,d:0},{m:_N.A3,b:0,d:'hat'},
+        {m:_N.C4,b:_N.F2,d:0},{m:0,b:0,d:0},{m:_N.D4,b:0,d:0},{m:0,b:0,d:'hat'},
+        // §2 主題綻放（旋律加入，鼓開始穩定）
+        {m:_N.E4,b:_N.A2,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.G4,b:0,d:0},{m:_N.A4,b:0,d:'hat'},
+        {m:_N.B4,b:_N.A2,d:'snare'},{m:_N.A4,b:0,d:'hat'},{m:_N.G4,b:0,d:0},{m:_N.E4,b:0,d:'hat'},
+        {m:_N.D4,b:_N.G2,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.E4,b:0,d:0},{m:_N.G4,b:0,d:'hat'},
+        {m:_N.A4,b:_N.G2,d:'snare'},{m:_N.G4,b:0,d:'hat'},{m:_N.E4,b:0,d:0},{m:_N.D4,b:0,d:'hat'},
+        // §3 沉思橋段（鼓退出，pad 主導 — 混亂中的平靜）
+        {m:_N.A4,b:_N.D2,pad:_N.A4,d:0},{m:0,b:0,d:0},{m:_N.C5,b:0,d:0},{m:0,b:0,d:0},
+        {m:_N.E5,b:_N.D2,d:0},{m:_N.D5,b:0,d:0},{m:_N.C5,b:0,d:0},{m:0,b:0,d:0},
+        {m:_N.B4,b:_N.E2,pad:_N.B3,d:0},{m:0,b:0,d:0},{m:_N.A4,b:0,d:0},{m:0,b:0,d:0},
+        {m:_N.G4,b:_N.E2,d:0},{m:_N.E4,b:0,d:0},{m:0,b:0,d:0},{m:0,b:0,d:'hat'},
+        // §4 主題變奏（轉 F 大調，明亮）
+        {m:_N.F4,b:_N.F2,lead:_N.A4,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.A4,b:0,d:0},{m:_N.C5,b:0,d:'hat'},
+        {m:_N.D5,b:_N.F2,d:'snare'},{m:_N.C5,b:0,d:'hat'},{m:_N.A4,b:0,d:0},{m:_N.G4,b:0,d:'hat'},
+        {m:_N.F4,b:_N.C3,lead:_N.F5,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.A4,b:0,d:0},{m:_N.C5,b:0,d:'hat'},
+        {m:_N.E5,b:_N.C3,d:'snare'},{m:_N.D5,b:0,d:'hat'},{m:_N.C5,b:0,d:0},{m:_N.A4,b:0,d:'hat'},
+        // §5 蓄勢（snare roll + 漸強上行）
+        {m:_N.A4,b:_N.A2,pad:_N.E4,d:'snare'},{m:_N.A4,b:0,d:'snare'},{m:_N.B4,b:0,d:'snare'},{m:_N.C5,b:0,d:'snare'},
+        {m:_N.D5,b:_N.A2,d:'snare'},{m:_N.E5,b:0,d:'snare'},{m:_N.G5,b:0,d:'kick'},{m:_N.A5,b:0,d:'kick'},
+        {m:_N.B5,b:_N.E2,d:'kick'},{m:_N.A5,b:0,d:'snare'},{m:_N.G5,b:0,d:'kick'},{m:_N.E5,b:0,d:'snare'},
+        {m:_N.D5,b:_N.E2,d:'kick'},{m:0,b:0,d:'snare'},{m:0,b:0,d:'kick'},{m:0,b:0,d:'snare'},
+        // §6 高潮綻放（雙聲部 + pad + 重鼓）
+        {m:_N.A5,b:_N.A1,lead:_N.A5,pad:_N.E5,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.G5,b:0,d:'snare'},{m:_N.E5,b:_N.A1,d:'hat'},
+        {m:_N.D5,b:_N.A1,lead:_N.A5,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.E5,b:0,d:'snare'},{m:_N.A5,b:_N.A1,d:'hat'},
+        {m:_N.G5,b:_N.E2,lead:_N.B5,pad:_N.B4,d:'kick'},{m:_N.E5,b:0,d:'hat'},{m:_N.D5,b:0,d:'snare'},{m:_N.C5,b:_N.E2,d:'hat'},
+        {m:_N.B4,b:_N.E2,d:'kick'},{m:_N.A4,b:0,d:'hat'},{m:_N.G4,b:0,d:'snare'},{m:_N.E4,b:_N.E2,d:'hat'},
+        // §7 低吟（高潮後的下沉，重新沉澱）
+        {m:_N.A3,b:_N.A2,pad:_N.A3,d:'kick'},{m:0,b:0,d:0},{m:_N.E4,b:0,d:0},{m:0,b:0,d:0},
+        {m:_N.G4,b:_N.A2,d:0},{m:_N.E4,b:0,d:0},{m:_N.D4,b:0,d:0},{m:_N.C4,b:0,d:'hat'},
+        {m:_N.B3,b:_N.G2,pad:_N.G3,d:0},{m:0,b:0,d:0},{m:_N.D4,b:0,d:0},{m:0,b:0,d:0},
+        {m:_N.A3,b:_N.G2,d:0},{m:_N.E4,b:0,d:0},{m:_N.D4,b:0,d:0},{m:_N.C4,b:0,d:'hat'},
+        // §8 收束（回到 A 小調主音，pad 持續）
+        {m:_N.A3,b:_N.A2,pad:_N.A3,d:'kick'},{m:0,b:0,d:0},{m:0,b:0,d:0},{m:_N.A4,b:0,d:0},
+        {m:_N.E4,b:_N.A2,d:0},{m:0,b:0,d:'snare'},{m:_N.A3,b:0,d:0},{m:0,b:0,d:0},
+        {m:0,b:_N.A2,pad:_N.A3,d:'kick'},{m:0,b:0,d:0},{m:0,b:0,d:0},{m:0,b:0,d:0},
+        {m:0,b:0,d:0},{m:0,b:0,d:0},{m:0,b:0,d:0},{m:0,b:0,d:0},
     ]},
-    // ── 戰鬥中 132bpm，A 小調 + F/G 大轉，4 段 64 步：推進 / 副歌 / 過門 / 高潮 ──
+
+    // ════════════════════════════════════════════════════════════
+    // 戰鬥中 132bpm — 8 段 128 步：突襲 → 推進 → 副歌 → 過門 → 寧靜眼 → 反擊 → 終極高潮 → 過渡
+    // ════════════════════════════════════════════════════════════
     gameplay: { bpm:132, steps:[
-        // §1 推進（鼓密集 + 主旋律低八度）
-        {m:_N.A3,b:_N.A1,d:'kick'},{m:0,b:0,d:'hat'},  {m:_N.A3,b:0,d:'snare'},{m:_N.E4,b:_N.A1,d:'hat'},
+        // §1 突襲（重鼓 + 低音 riff，緊張感建立）
+        {m:_N.A3,b:_N.A1,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.A3,b:0,d:'snare'},{m:_N.E4,b:_N.A1,d:'hat'},
         {m:_N.A4,b:_N.A1,d:'kick'},{m:_N.G4,b:0,d:'hat'},{m:_N.E4,b:0,d:'snare'},{m:_N.A4,b:_N.A1,d:'hat'},
-        {m:_N.B4,b:_N.E2,d:'kick'},{m:0,b:0,d:'hat'},  {m:_N.A4,b:0,d:'snare'},{m:_N.G4,b:_N.E2,d:'hat'},
+        {m:_N.B4,b:_N.E2,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.A4,b:0,d:'snare'},{m:_N.G4,b:_N.E2,d:'hat'},
         {m:_N.E4,b:_N.E2,d:'kick'},{m:_N.A4,b:0,d:'hat'},{m:_N.B4,b:0,d:'snare'},{m:_N.C5,b:_N.E2,d:'hat'},
-        // §2 副歌（高音主旋律 + lead 雙聲部）
-        {m:_N.E5,b:_N.A1,lead:_N.A5,pad:_N.A4,d:'kick'},{m:0,b:0,d:'hat'},   {m:_N.E5,b:0,d:'snare'},   {m:_N.D5,b:_N.A1,d:'hat'},
-        {m:_N.C5,b:_N.A1,lead:_N.G5,d:'kick'},          {m:_N.B4,b:0,d:'hat'},{m:_N.A4,b:0,d:'snare'},   {m:_N.C5,b:_N.A1,d:'hat'},
-        {m:_N.D5,b:_N.F2,lead:_N.A5,pad:_N.D5,d:'kick'},{m:0,b:0,d:'hat'},   {m:_N.D5,b:0,d:'snare'},   {m:_N.E5,b:_N.F2,d:'hat'},
-        {m:_N.F5,b:_N.F2,lead:_N.C6,d:'kick'},          {m:_N.E5,b:0,d:'hat'},{m:_N.D5,b:0,d:'snare'},   {m:_N.C5,b:_N.F2,d:'hat'},
-        // §3 過門（低音 G 重音 + 鼓 break）
-        {m:_N.G4,b:_N.G2,d:'kick'}, {m:0,b:0,d:'snare'},{m:_N.A4,b:0,d:'kick'},{m:0,b:0,d:'snare'},
-        {m:_N.B4,b:_N.G2,d:'kick'}, {m:_N.A4,b:0,d:'hat'},{m:_N.G4,b:0,d:'snare'},{m:_N.E4,b:_N.G2,d:'hat'},
-        {m:_N.D4,b:_N.E2,d:'kick'}, {m:0,b:0,d:'hat'},  {m:_N.E4,b:0,d:'snare'},{m:_N.G4,b:_N.E2,d:'hat'},
-        {m:_N.A4,b:_N.E2,d:'kick'}, {m:_N.B4,b:0,d:'hat'},{m:_N.C5,b:0,d:'snare'},{m:_N.D5,b:_N.E2,d:'hat'},
-        // §4 高潮（雙聲部追擊 + 高鼓）
-        {m:_N.E5,b:_N.A1,lead:_N.E5,pad:_N.A4,d:'kick'},{m:_N.D5,b:0,d:'hat'},{m:_N.C5,b:0,d:'snare'},  {m:_N.B4,b:_N.A1,d:'hat'},
-        {m:_N.A4,b:_N.A1,lead:_N.A5,d:'kick'},          {m:_N.B4,b:0,d:'hat'},{m:_N.C5,b:0,d:'snare'},  {m:_N.E5,b:_N.A1,d:'hat'},
-        {m:_N.A5,b:_N.E2,lead:_N.A5,pad:_N.E5,d:'kick'},{m:0,b:0,d:'snare'}, {m:_N.G5,b:0,d:'kick'},    {m:_N.E5,b:_N.E2,d:'snare'},
-        {m:_N.D5,b:_N.E2,d:'kick'},                     {m:_N.C5,b:0,d:'snare'},{m:_N.B4,b:0,d:'kick'}, {m:_N.A4,b:_N.A1,d:'snare'},
+        // §2 推進主題（中音域旋律展開）
+        {m:_N.D5,b:_N.A1,pad:_N.A4,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.C5,b:0,d:'snare'},{m:_N.A4,b:_N.A1,d:'hat'},
+        {m:_N.G4,b:_N.A1,d:'kick'},{m:_N.A4,b:0,d:'hat'},{m:_N.C5,b:0,d:'snare'},{m:_N.D5,b:_N.A1,d:'hat'},
+        {m:_N.E5,b:_N.F2,pad:_N.F4,d:'kick'},{m:_N.D5,b:0,d:'hat'},{m:_N.C5,b:0,d:'snare'},{m:_N.A4,b:_N.F2,d:'hat'},
+        {m:_N.F5,b:_N.F2,d:'kick'},{m:_N.E5,b:0,d:'hat'},{m:_N.D5,b:0,d:'snare'},{m:_N.C5,b:_N.F2,d:'hat'},
+        // §3 副歌（lead 雙聲部，最 catchy 的旋律）
+        {m:_N.E5,b:_N.A1,lead:_N.A5,pad:_N.E5,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.E5,b:0,d:'snare'},{m:_N.D5,b:_N.A1,d:'hat'},
+        {m:_N.C5,b:_N.A1,lead:_N.G5,d:'kick'},{m:_N.B4,b:0,d:'hat'},{m:_N.A4,b:0,d:'snare'},{m:_N.C5,b:_N.A1,d:'hat'},
+        {m:_N.D5,b:_N.F2,lead:_N.A5,pad:_N.D5,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.D5,b:0,d:'snare'},{m:_N.E5,b:_N.F2,d:'hat'},
+        {m:_N.F5,b:_N.F2,lead:_N.C6,d:'kick'},{m:_N.E5,b:0,d:'hat'},{m:_N.D5,b:0,d:'snare'},{m:_N.C5,b:_N.F2,d:'hat'},
+        // §4 過門（drum break，旋律暫停）
+        {m:0,b:_N.G2,d:'kick'},{m:0,b:0,d:'snare'},{m:0,b:0,d:'kick'},{m:0,b:0,d:'snare'},
+        {m:_N.G4,b:_N.G2,d:'kick'},{m:_N.A4,b:0,d:'hat'},{m:_N.B4,b:0,d:'snare'},{m:_N.C5,b:_N.G2,d:'hat'},
+        {m:_N.D5,b:_N.E2,d:'kick'},{m:0,b:0,d:'snare'},{m:_N.E5,b:0,d:'kick'},{m:0,b:0,d:'snare'},
+        {m:_N.G5,b:_N.E2,d:'kick'},{m:_N.A5,b:0,d:'snare'},{m:_N.B5,b:0,d:'kick'},{m:_N.C6,b:_N.E2,d:'snare'},
+        // §5 寧靜眼（混亂中的平靜 — 鼓退出，僅 pad 與旋律）
+        {m:_N.A4,b:0,pad:_N.A3,d:0},{m:0,b:0,d:0},{m:_N.E5,b:0,d:0},{m:0,b:0,d:0},
+        {m:_N.D5,b:0,d:0},{m:0,b:0,d:0},{m:_N.C5,b:0,d:0},{m:_N.A4,b:0,d:0},
+        {m:_N.G4,b:0,pad:_N.E3,d:0},{m:0,b:0,d:0},{m:_N.E4,b:0,d:'hat'},{m:0,b:0,d:0},
+        {m:_N.A4,b:_N.A2,d:'kick'},{m:0,b:0,d:0},{m:0,b:0,d:'snare'},{m:0,b:0,d:0},
+        // §6 反擊（鼓回歸，緊張感重建）
+        {m:_N.A4,b:_N.A1,d:'kick'},{m:_N.B4,b:0,d:'hat'},{m:_N.C5,b:0,d:'kick'},{m:_N.D5,b:_N.A1,d:'snare'},
+        {m:_N.E5,b:_N.A1,d:'kick'},{m:_N.D5,b:0,d:'hat'},{m:_N.C5,b:0,d:'snare'},{m:_N.B4,b:_N.A1,d:'hat'},
+        {m:_N.A4,b:_N.E2,d:'kick'},{m:_N.B4,b:0,d:'hat'},{m:_N.C5,b:0,d:'kick'},{m:_N.D5,b:_N.E2,d:'snare'},
+        {m:_N.E5,b:_N.E2,d:'kick'},{m:_N.G5,b:0,d:'snare'},{m:_N.A5,b:0,d:'kick'},{m:_N.B5,b:_N.E2,d:'snare'},
+        // §7 終極高潮（雙 lead 追擊 + 全鼓全力）
+        {m:_N.E5,b:_N.A1,lead:_N.E5,pad:_N.A4,d:'kick'},{m:_N.D5,b:0,d:'hat'},{m:_N.C5,b:0,d:'snare'},{m:_N.B4,b:_N.A1,d:'hat'},
+        {m:_N.A5,b:_N.A1,lead:_N.A5,d:'kick'},{m:_N.G5,b:0,d:'hat'},{m:_N.A5,b:0,d:'snare'},{m:_N.C6,b:_N.A1,d:'hat'},
+        {m:_N.B5,b:_N.E2,lead:_N.B5,pad:_N.E5,d:'kick'},{m:0,b:0,d:'snare'},{m:_N.A5,b:0,d:'kick'},{m:_N.G5,b:_N.E2,d:'snare'},
+        {m:_N.E5,b:_N.E2,d:'kick'},{m:_N.D5,b:0,d:'snare'},{m:_N.C5,b:0,d:'kick'},{m:_N.A4,b:_N.A1,d:'snare'},
+        // §8 過渡（迴圈準備：回到 A，鼓緩，銜接 §1）
+        {m:_N.A3,b:_N.A1,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.E4,b:0,d:'snare'},{m:0,b:_N.A1,d:'hat'},
+        {m:_N.A4,b:_N.A1,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.G4,b:0,d:'snare'},{m:_N.E4,b:_N.A1,d:'hat'},
+        {m:_N.D4,b:_N.E2,pad:_N.E3,d:'kick'},{m:0,b:0,d:'hat'},{m:_N.E4,b:0,d:'snare'},{m:_N.G4,b:_N.E2,d:'hat'},
+        {m:_N.A4,b:_N.E2,d:'kick'},{m:_N.B4,b:0,d:'hat'},{m:0,b:0,d:'snare'},{m:0,b:_N.A1,d:'kick'},
     ]},
-    // ── 結算 70bpm，緩慢小調 3 段 48 步：哀悼 / 追憶 / 收束 ──
+
+    // ════════════════════════════════════════════════════════════
+    // 結算 70bpm — 4 段 64 步：哀悼 → 追憶 → 振作 → 致敬收束
+    // ════════════════════════════════════════════════════════════
     debrief: { bpm:70, steps:[
-        // §1 哀悼（軍號式長音，稀疏鼓）
-        {m:_N.A3,b:_N.A2,pad:_N.A3,d:'kick'},{m:0,b:0,d:0},{m:0,b:0,d:0},     {m:_N.C4,b:0,d:0},
-        {m:_N.E4,b:_N.A2,d:0},               {m:0,b:0,d:'snare'},{m:_N.A4,b:0,d:0},{m:0,b:0,d:0},
-        {m:_N.G4,b:_N.F2,pad:_N.F4,d:'kick'},{m:0,b:0,d:0},{m:_N.E4,b:0,d:0}, {m:_N.D4,b:0,d:0},
-        {m:_N.C4,b:_N.F2,d:0},               {m:0,b:0,d:'snare'},{m:_N.A3,b:0,d:0},{m:0,b:0,d:0},
-        // §2 追憶（旋律稍密 + 副旋律）
+        // §1 哀悼（軍號式長音，深沉 pad）
+        {m:_N.A3,b:_N.A2,pad:_N.A3,d:'kick'},{m:0,b:0,d:0},{m:0,b:0,d:0},{m:_N.C4,b:0,d:0},
+        {m:_N.E4,b:_N.A2,d:0},{m:0,b:0,d:'snare'},{m:_N.A4,b:0,d:0},{m:0,b:0,d:0},
+        {m:_N.G4,b:_N.F2,pad:_N.F3,d:'kick'},{m:0,b:0,d:0},{m:_N.E4,b:0,d:0},{m:_N.D4,b:0,d:0},
+        {m:_N.C4,b:_N.F2,d:0},{m:0,b:0,d:'snare'},{m:_N.A3,b:0,d:0},{m:0,b:0,d:0},
+        // §2 追憶（旋律展開 + 副旋律）
         {m:_N.E4,b:_N.E2,lead:_N.E5,pad:_N.E4,d:'kick'},{m:0,b:0,d:0},{m:_N.G4,b:0,d:0},{m:_N.A4,b:0,d:0},
-        {m:_N.B4,b:_N.E2,d:'snare'},                    {m:0,b:0,d:0},{m:_N.A4,b:0,d:0},{m:_N.G4,b:0,d:0},
-        {m:_N.A4,b:_N.D2,lead:_N.A5,d:'kick'},          {m:0,b:0,d:0},{m:_N.G4,b:0,d:0},{m:_N.E4,b:0,d:0},
-        {m:_N.D4,b:_N.D2,d:'snare'},                    {m:0,b:0,d:0},{m:_N.C4,b:0,d:0},{m:_N.A3,b:0,d:0},
-        // §3 收束（低音下行回到 A）
-        {m:_N.A3,b:_N.G2,pad:_N.G3,d:'kick'},{m:0,b:0,d:0},{m:_N.B3,b:0,d:0}, {m:_N.D4,b:0,d:0},
-        {m:_N.E4,b:_N.G2,d:0},               {m:0,b:0,d:'snare'},{m:_N.D4,b:0,d:0},{m:_N.C4,b:0,d:0},
-        {m:_N.B3,b:_N.F2,pad:_N.F3,d:'kick'},{m:0,b:0,d:0},{m:_N.A3,b:0,d:0}, {m:_N.G3,b:0,d:0},
+        {m:_N.B4,b:_N.E2,d:'snare'},{m:0,b:0,d:0},{m:_N.A4,b:0,d:0},{m:_N.G4,b:0,d:0},
+        {m:_N.A4,b:_N.D2,lead:_N.A5,d:'kick'},{m:0,b:0,d:0},{m:_N.G4,b:0,d:0},{m:_N.E4,b:0,d:0},
+        {m:_N.D4,b:_N.D2,d:'snare'},{m:0,b:0,d:0},{m:_N.C4,b:0,d:0},{m:_N.A3,b:0,d:0},
+        // §3 振作（轉 F 大調，希望感升起）
+        {m:_N.F4,b:_N.F2,lead:_N.C5,pad:_N.F4,d:'kick'},{m:0,b:0,d:0},{m:_N.A4,b:0,d:0},{m:_N.C5,b:0,d:0},
+        {m:_N.D5,b:_N.F2,lead:_N.F5,d:'snare'},{m:0,b:0,d:0},{m:_N.C5,b:0,d:0},{m:_N.A4,b:0,d:0},
+        {m:_N.G4,b:_N.G2,lead:_N.B4,pad:_N.G4,d:'kick'},{m:0,b:0,d:0},{m:_N.B4,b:0,d:0},{m:_N.D5,b:0,d:0},
+        {m:_N.E5,b:_N.G2,d:'snare'},{m:_N.D5,b:0,d:0},{m:_N.C5,b:0,d:0},{m:_N.B4,b:0,d:0},
+        // §4 致敬收束（回到 A 小調主音，pad 維持）
+        {m:_N.A4,b:_N.A2,pad:_N.A4,d:'kick'},{m:0,b:0,d:0},{m:_N.B4,b:0,d:0},{m:_N.D5,b:0,d:0},
+        {m:_N.E5,b:_N.A2,d:0},{m:0,b:0,d:'snare'},{m:_N.D5,b:0,d:0},{m:_N.C5,b:0,d:0},
+        {m:_N.B3,b:_N.F2,pad:_N.F3,d:'kick'},{m:0,b:0,d:0},{m:_N.A3,b:0,d:0},{m:_N.G3,b:0,d:0},
         {m:_N.A3,b:_N.A2,pad:_N.A3,d:'kick'},{m:0,b:0,d:0},{m:0,b:0,d:'snare'},{m:0,b:0,d:0},
     ]},
 };

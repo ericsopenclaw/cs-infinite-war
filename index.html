@@ -11336,6 +11336,41 @@ class Game {
                 // 掃描光效果：從底部往上掃
                 const sweepProgress = scoreAnimT; // 0→1
 
+                // ── 標題列：RANK PROGRESSION ──
+                ctx.save();
+                ctx.font = 'bold 11px Courier New'; ctx.textAlign = 'left';
+                ctx.fillStyle = '#7a4422';
+                ctx.fillText('▸', LP_X + 6, ladderY0 - 6);
+                ctx.fillStyle = '#cc8844';
+                ctx.letterSpacing = '2px';
+                ctx.fillText('RANK PROGRESSION', LP_X + 16, ladderY0 - 6);
+                ctx.letterSpacing = '0px';
+                // 標題下細線（雙色漸層）
+                const _hdrGrad = ctx.createLinearGradient(LP_X + 6, 0, LP_X + LP_W - 6, 0);
+                _hdrGrad.addColorStop(0, '#cc8844');
+                _hdrGrad.addColorStop(0.5, '#552210');
+                _hdrGrad.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = _hdrGrad;
+                ctx.fillRect(LP_X + 6, ladderY0 - 2, LP_W - 12, 1);
+                ctx.restore();
+
+                // ── 左側階梯軌道（從上到下的金屬線，連結各階）──
+                const _trackX = LP_X + 12;
+                ctx.strokeStyle = 'rgba(80,50,20,0.6)'; ctx.lineWidth = 1.2;
+                ctx.beginPath(); ctx.moveTo(_trackX, ladderY0); ctx.lineTo(_trackX, ladderY0 + rkN * rkRowH); ctx.stroke();
+                // 已亮起部分的高亮軌道
+                if (animRankIdx >= 0) {
+                    const _litYTop = ladderY0 + (rkN - 1 - animRankIdx) * rkRowH;
+                    const _litYBot = ladderY0 + rkN * rkRowH;
+                    const _trackGrad = ctx.createLinearGradient(0, _litYTop, 0, _litYBot);
+                    _trackGrad.addColorStop(0, RANKS[animRankIdx].color);
+                    _trackGrad.addColorStop(1, RANKS[0].color + '88');
+                    ctx.strokeStyle = _trackGrad; ctx.lineWidth = 2;
+                    ctx.shadowColor = RANKS[animRankIdx].color; ctx.shadowBlur = 6;
+                    ctx.beginPath(); ctx.moveTo(_trackX, _litYTop); ctx.lineTo(_trackX, _litYBot); ctx.stroke();
+                    ctx.shadowBlur = 0;
+                }
+
                 // 從高到低繪製（index rkN-1 在最上面, index 0 在最下面）
                 for (let ri = rkN - 1; ri >= 0; ri--) {
                     const r = RANKS[ri];
@@ -11347,53 +11382,135 @@ class Game {
 
                     // 行背景
                     if (isCurrentRank && scoreAnimT >= 1) {
-                        // 最終停留的軍階：持續高亮
-                        ctx.fillStyle = r.color + '22';
+                        // 最終停留的軍階：持續高亮（多層底色 + 漸層）
+                        const _curBgGrad = ctx.createLinearGradient(LP_X + 6, ry, LP_X + LP_W - 12, ry);
+                        _curBgGrad.addColorStop(0, r.color + '40');
+                        _curBgGrad.addColorStop(0.5, r.color + '22');
+                        _curBgGrad.addColorStop(1, r.color + '08');
+                        ctx.fillStyle = _curBgGrad;
                         ctx.fillRect(LP_X + 6, ry, LP_W - 12, rkRowH - 1);
-                        // 左側彩條
-                        ctx.fillStyle = r.color; ctx.fillRect(LP_X + 6, ry, 3, rkRowH - 1);
+                        // 左右雙色彩條
+                        ctx.fillStyle = r.color;
+                        ctx.fillRect(LP_X + 6, ry, 4, rkRowH - 1);
+                        ctx.fillStyle = r.color + 'aa';
+                        ctx.fillRect(LP_X + LP_W - 10, ry, 4, rkRowH - 1);
+                        // 脈動掃描線（橫掃）
+                        const _pulseT = (Date.now() % 2400) / 2400;
+                        const _pulseX = LP_X + 6 + (LP_W - 12) * _pulseT;
+                        const _pulseGrad = ctx.createLinearGradient(_pulseX - 30, 0, _pulseX + 30, 0);
+                        _pulseGrad.addColorStop(0, 'rgba(255,255,255,0)');
+                        _pulseGrad.addColorStop(0.5, r.color + '66');
+                        _pulseGrad.addColorStop(1, 'rgba(255,255,255,0)');
+                        ctx.fillStyle = _pulseGrad;
+                        ctx.fillRect(LP_X + 6, ry, LP_W - 12, rkRowH - 1);
                     } else if (isBeingSwept) {
                         // 正在掃過：明亮閃光
-                        ctx.fillStyle = 'rgba(255,255,200,0.12)';
+                        ctx.fillStyle = 'rgba(255,255,200,0.16)';
                         ctx.fillRect(LP_X + 6, ry, LP_W - 12, rkRowH - 1);
+                    } else if (isLitUp) {
+                        // 已亮過但非當前：微淡背景
+                        ctx.fillStyle = r.color + '08';
+                        ctx.fillRect(LP_X + 6, ry, LP_W - 12, rkRowH - 1);
+                    }
+
+                    // ── 階梯節點（軌道上的小圓點，標示已通過 / 當前 / 未達）──
+                    const _nodeY = ry + Math.floor(rkRowH / 2);
+                    if (isCurrentRank && scoreAnimT >= 1) {
+                        // 當前階梯：發光大圓 + 中央小圓
+                        ctx.shadowColor = r.color; ctx.shadowBlur = 10;
+                        ctx.fillStyle = r.color;
+                        ctx.beginPath(); ctx.arc(_trackX, _nodeY, 4, 0, Math.PI*2); ctx.fill();
+                        ctx.shadowBlur = 0;
+                        ctx.fillStyle = '#fff';
+                        ctx.beginPath(); ctx.arc(_trackX, _nodeY, 1.4, 0, Math.PI*2); ctx.fill();
+                    } else if (isLitUp) {
+                        // 已通過：實心小圓
+                        ctx.fillStyle = r.color;
+                        ctx.beginPath(); ctx.arc(_trackX, _nodeY, 2.5, 0, Math.PI*2); ctx.fill();
+                    } else {
+                        // 未達：空心暗色小圓
+                        ctx.fillStyle = '#1a1208';
+                        ctx.beginPath(); ctx.arc(_trackX, _nodeY, 2, 0, Math.PI*2); ctx.fill();
+                        ctx.strokeStyle = '#332010'; ctx.lineWidth = 0.8;
+                        ctx.stroke();
                     }
 
                     // 軍階名稱（中文）
                     ctx.textAlign = 'left';
                     if (isCurrentRank && scoreAnimT >= 1) {
-                        ctx.font = 'bold 12px Courier New';
+                        ctx.font = 'bold 13px Courier New';
                         ctx.fillStyle = r.color;
-                        ctx.shadowColor = r.color; ctx.shadowBlur = 8;
+                        ctx.shadowColor = r.color; ctx.shadowBlur = 10;
                     } else if (isLitUp && !isCurrentRank) {
                         ctx.font = '11px Courier New';
-                        ctx.fillStyle = r.color + '55';
+                        ctx.fillStyle = r.color + '99';
                         ctx.shadowBlur = 0;
                     } else if (isBeingSwept) {
-                        ctx.font = 'bold 11px Courier New';
+                        ctx.font = 'bold 12px Courier New';
                         ctx.fillStyle = r.color;
-                        ctx.shadowColor = r.color; ctx.shadowBlur = 4;
+                        ctx.shadowColor = r.color; ctx.shadowBlur = 6;
                     } else {
                         ctx.font = '10px Courier New';
-                        ctx.fillStyle = '#222222';
+                        ctx.fillStyle = '#332210';
                         ctx.shadowBlur = 0;
                     }
-                    // 名稱（星星數用小字標示）
-                    const starTxt = r.stars > 0 ? '★' + r.stars + ' ' : '   ';
-                    ctx.fillText(starTxt + r.name, LP_X + 10, ry + rkRowH - 3);
+                    // 名稱 + 星星數（星星用獨立顏色標示等級）
+                    const _starN = r.stars || 0;
+                    const _nameX = LP_X + 24;
+                    if (_starN > 0) {
+                        // 星星圖標（金/銀/銅依等級）
+                        const _starColor = isCurrentRank ? r.color
+                                         : isLitUp ? r.color + 'aa'
+                                         : '#3a2a18';
+                        ctx.fillStyle = _starColor;
+                        ctx.font = (isCurrentRank ? 'bold 11px' : '10px') + ' Courier New';
+                        ctx.fillText('★' + _starN, _nameX, ry + rkRowH - 3);
+                    }
+                    // 名稱主文
+                    if (isCurrentRank && scoreAnimT >= 1) {
+                        ctx.font = 'bold 13px Courier New';
+                        ctx.fillStyle = r.color;
+                        ctx.shadowColor = r.color; ctx.shadowBlur = 10;
+                    } else if (isLitUp && !isCurrentRank) {
+                        ctx.font = '11px Courier New';
+                        ctx.fillStyle = r.color + '99';
+                    } else if (isBeingSwept) {
+                        ctx.font = 'bold 12px Courier New';
+                        ctx.fillStyle = r.color;
+                    } else {
+                        ctx.font = '10px Courier New';
+                        ctx.fillStyle = '#332210';
+                    }
+                    ctx.fillText(r.name, _nameX + 24, ry + rkRowH - 3);
                     ctx.shadowBlur = 0;
+
+                    // 當前軍階：左側箭頭指示器
+                    if (isCurrentRank && scoreAnimT >= 1) {
+                        const _arrPulse = 0.7 + 0.3 * Math.sin(Date.now() * 0.006);
+                        ctx.fillStyle = r.color;
+                        ctx.shadowColor = r.color; ctx.shadowBlur = 6 * _arrPulse;
+                        ctx.font = 'bold 12px Courier New';
+                        ctx.fillText('▶', LP_X + 18, ry + rkRowH - 3);
+                        ctx.shadowBlur = 0;
+                    }
 
                     // 英文名（右對齊）
                     ctx.textAlign = 'right';
                     if (isCurrentRank && scoreAnimT >= 1) {
-                        ctx.fillStyle = r.color + 'bb'; ctx.font = '10px Courier New';
+                        ctx.fillStyle = r.color + 'dd';
+                        ctx.font = 'bold 10px Courier New';
+                        ctx.shadowColor = r.color; ctx.shadowBlur = 4;
                     } else if (isLitUp && !isCurrentRank) {
-                        ctx.fillStyle = r.color + '33'; ctx.font = '9px Courier New';
+                        ctx.fillStyle = r.color + '55'; ctx.font = '9px Courier New';
                     } else if (isBeingSwept) {
-                        ctx.fillStyle = r.color + '99'; ctx.font = '10px Courier New';
+                        ctx.fillStyle = r.color + 'aa'; ctx.font = '10px Courier New';
                     } else {
-                        ctx.fillStyle = '#151515'; ctx.font = '9px Courier New';
+                        ctx.fillStyle = '#222018'; ctx.font = '9px Courier New';
                     }
-                    ctx.fillText(r.en, LP_X + LP_W - 10, ry + rkRowH - 3);
+                    ctx.letterSpacing = '0.5px';
+                    ctx.fillText(r.en, LP_X + LP_W - 14, ry + rkRowH - 3);
+                    ctx.letterSpacing = '0px';
+                    ctx.shadowBlur = 0;
                 }
 
                 // ══ 評分區（階梯下方，卡片式設計）══

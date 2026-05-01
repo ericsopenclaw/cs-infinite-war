@@ -12459,66 +12459,96 @@ function _drawCharHeadDetail(sx, hY, r, cid, c, f, vp) {
     const ac = c.accentColor || '#00ddff';
 
     if (cid === 'alpha') {
-        // ── ALPHA 突擊隊長：軍綠戰術盔 + 大隊長星章 + 護耳 + 雙鏡護目鏡 ──
-        // 1. 頭盔本體（軍綠灰）
-        ctx.fillStyle = hc;
-        ctx.strokeStyle = '#0e1208'; ctx.lineWidth = Math.max(1.2, r*0.12);
-        ctx.beginPath(); ctx.arc(sx, hY, r*1.04, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-        // 2. 頭盔上方亮帶（橄欖綠光澤）
+        // ── ALPHA 突擊隊長：六角戰術盔 + V 字下顎甲 + 寬橫眉甲 + 隊長星徽 + boom mic ──
+        // 1. 六角頭盔輪廓（特色：明顯有別於 IRONSIDE/JULIET 的圓形）
+        ctx.fillStyle = hc; ctx.strokeStyle = '#0a1208'; ctx.lineWidth = Math.max(1.4, r*0.14);
+        ctx.beginPath();
+        ctx.moveTo(sx - r*0.55, hY - r*0.95);   // 頂左
+        ctx.lineTo(sx + r*0.55, hY - r*0.95);   // 頂右
+        ctx.lineTo(sx + r*0.92, hY - r*0.45);   // 右上斜
+        ctx.lineTo(sx + r*0.92, hY + r*0.15);   // 右側
+        ctx.lineTo(sx + r*0.62, hY + r*0.55);   // 右下斜（顎角）
+        ctx.lineTo(sx + r*0.25, hY + r*0.92);   // 右下顎尖
+        ctx.lineTo(sx,           hY + r*0.98);  // 下顎中
+        ctx.lineTo(sx - r*0.25, hY + r*0.92);   // 左下顎尖
+        ctx.lineTo(sx - r*0.62, hY + r*0.55);   // 左下斜
+        ctx.lineTo(sx - r*0.92, hY + r*0.15);   // 左側
+        ctx.lineTo(sx - r*0.92, hY - r*0.45);   // 左上斜
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // 2. 頂部高光面（橄欖綠帶）
         ctx.fillStyle = '#5a7060';
-        ctx.fillRect(sx - r*0.85, hY - r*0.80, r*1.70, r*0.16);
-        // 3. 護耳（朝後及朝向側）
+        ctx.beginPath();
+        ctx.moveTo(sx - r*0.50, hY - r*0.90);
+        ctx.lineTo(sx + r*0.50, hY - r*0.90);
+        ctx.lineTo(sx + r*0.40, hY - r*0.74);
+        ctx.lineTo(sx - r*0.40, hY - r*0.74);
+        ctx.closePath(); ctx.fill();
+        // 3. 雙側護耳塊
         ctx.fillStyle = '#1a2018';
-        ctx.fillRect(sx - r*1.05, hY - r*0.10, r*0.30, r*0.65);
-        ctx.fillRect(sx + r*0.75, hY - r*0.10, r*0.30, r*0.65);
-        ctx.fillStyle = '#3a4438';
-        ctx.fillRect(sx - r*1.05, hY + r*0.40, r*0.30, r*0.10);
-        ctx.fillRect(sx + r*0.75, hY + r*0.40, r*0.30, r*0.10);
-        // 4. 隊長識別前額帶（青色橫條）
+        ctx.fillRect(sx - r*0.96, hY - r*0.10, r*0.18, r*0.40);
+        ctx.fillRect(sx + r*0.78, hY - r*0.10, r*0.18, r*0.40);
+        // 4. 寬橫眉甲（青色長帶，跨越整個頭盔上半 — 隊長識別）
         ctx.fillStyle = ac;
-        ctx.fillRect(sx - r*0.85, hY - r*0.55, r*1.70, r*0.16);
-        ctx.fillStyle = 'rgba(0,0,0,0.4)';
-        ctx.fillRect(sx - r*0.85, hY - r*0.40, r*1.70, r*0.04);
-        // 5. 大隊長星章（前額中央 — 黑底圍金邊 + 五角星）
-        ctx.fillStyle = '#0a0e08';
-        ctx.beginPath(); ctx.arc(sx, hY - r*0.30, r*0.32, 0, Math.PI*2); ctx.fill();
-        ctx.strokeStyle = ac; ctx.lineWidth = Math.max(0.6, r*0.06);
-        ctx.beginPath(); ctx.arc(sx, hY - r*0.30, r*0.32, 0, Math.PI*2); ctx.stroke();
-        // 五角星本體
-        ctx.fillStyle = ac;
+        ctx.beginPath();
+        ctx.moveTo(sx - r*0.85, hY - r*0.55);
+        ctx.lineTo(sx + r*0.85, hY - r*0.55);
+        ctx.lineTo(sx + r*0.85, hY - r*0.32);
+        ctx.lineTo(sx - r*0.85, hY - r*0.32);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#0a1208';
+        ctx.fillRect(sx - r*0.85, hY - r*0.32, r*1.70, r*0.04);
+        // 5. 隊長五角星徽（前額中央，白色實心）
+        ctx.fillStyle = '#fff';
         ctx.beginPath();
         for (let si = 0; si < 10; si++) {
             const _ang = -Math.PI/2 + si * Math.PI/5;
-            const _rad = (si % 2 === 0) ? r*0.26 : r*0.11;
+            const _rad = (si % 2 === 0) ? r*0.16 : r*0.07;
             const _px  = sx + Math.cos(_ang) * _rad;
-            const _py  = hY - r*0.30 + Math.sin(_ang) * _rad;
+            const _py  = hY - r*0.45 + Math.sin(_ang) * _rad;
             if (si === 0) ctx.moveTo(_px, _py); else ctx.lineTo(_px, _py);
         }
         ctx.closePath(); ctx.fill();
-        // 星章高光
-        ctx.fillStyle = 'rgba(255,255,255,0.55)';
-        ctx.beginPath(); ctx.arc(sx - r*0.08, hY - r*0.36, r*0.05, 0, Math.PI*2); ctx.fill();
-        // 6. 雙鏡護目鏡（黑色框 + 青色玻璃）
-        ctx.fillStyle = '#0a0e08';
-        ctx.fillRect(sx - r*0.78, hY + r*0.02, r*1.56, r*0.32);
+        // 6. V 字面甲（下顎黑色多邊形）
+        ctx.fillStyle = '#0a1208';
+        ctx.beginPath();
+        ctx.moveTo(sx - r*0.62, hY + r*0.30);
+        ctx.lineTo(sx + r*0.62, hY + r*0.30);
+        ctx.lineTo(sx + r*0.55, hY + r*0.55);
+        ctx.lineTo(sx + r*0.20, hY + r*0.85);
+        ctx.lineTo(sx - r*0.20, hY + r*0.85);
+        ctx.lineTo(sx - r*0.55, hY + r*0.55);
+        ctx.closePath(); ctx.fill();
+        // 面甲呼吸柵格
+        ctx.strokeStyle = '#3a4438'; ctx.lineWidth = Math.max(0.5, r*0.05);
+        for (let gi = 0; gi < 3; gi++) {
+            const _gy = hY + r*0.45 + gi * r*0.10;
+            ctx.beginPath(); ctx.moveTo(sx - r*0.20, _gy); ctx.lineTo(sx + r*0.20, _gy); ctx.stroke();
+        }
+        // 7. 雙橫護目鏡（細長橫條 — 不同於 IRONSIDE 橢圓 / JULIET 雙方鏡）
+        ctx.fillStyle = '#000';
+        ctx.fillRect(sx - r*0.62, hY - r*0.10, r*1.24, r*0.28);
         ctx.fillStyle = vc;
-        ctx.fillRect(sx - r*0.72, hY + r*0.06, r*0.62, r*0.24);    // 左鏡
-        ctx.fillRect(sx + r*0.10, hY + r*0.06, r*0.62, r*0.24);    // 右鏡
-        // 鏡片高光
+        ctx.fillRect(sx - r*0.58, hY - r*0.06, r*1.16, r*0.20);
+        ctx.fillStyle = '#000';
+        ctx.fillRect(sx - r*0.04, hY - r*0.10, r*0.08, r*0.28);
+        // 鏡面高光
         ctx.fillStyle = 'rgba(255,255,255,0.55)';
-        ctx.fillRect(sx - r*0.66, hY + r*0.10, r*0.20, r*0.08);
-        ctx.fillRect(sx + r*0.16, hY + r*0.10, r*0.20, r*0.08);
-        // 鏡片中央橫梁
-        ctx.fillStyle = '#0a0e08';
-        ctx.fillRect(sx - r*0.10, hY + r*0.02, r*0.20, r*0.32);
-        // 7. 下巴帶（皮帶橫過下巴）
-        ctx.fillStyle = '#1a1208';
-        ctx.fillRect(sx - r*0.55, hY + r*0.62, r*1.10, r*0.14);
+        ctx.fillRect(sx - r*0.50, hY - r*0.02, r*0.16, r*0.05);
+        ctx.fillRect(sx + r*0.32, hY - r*0.02, r*0.16, r*0.05);
+        // 8. boom mic + 耳麥圓盤
+        ctx.fillStyle = '#181c10';
+        ctx.beginPath(); ctx.arc(sx + r*0.85, hY + r*0.18, r*0.15, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = ac; ctx.lineWidth = Math.max(0.5, r*0.05);
+        ctx.beginPath(); ctx.arc(sx + r*0.85, hY + r*0.18, r*0.15, 0, Math.PI*2); ctx.stroke();
         ctx.fillStyle = ac;
-        ctx.fillRect(sx + r*0.18, hY + r*0.65, r*0.10, r*0.08);   // 帶扣
-        // 8. 頭盔下緣分界線
-        ctx.fillStyle = '#0a0e08';
-        ctx.fillRect(sx - r*0.95, hY + r*0.42, r*1.90, r*0.06);
+        ctx.beginPath(); ctx.arc(sx + r*0.85, hY + r*0.18, r*0.05, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = '#3a4438'; ctx.lineWidth = Math.max(0.6, r*0.06);
+        ctx.beginPath();
+        ctx.moveTo(sx + r*0.78, hY + r*0.30);
+        ctx.quadraticCurveTo(sx + r*0.62, hY + r*0.65, sx + r*0.30, hY + r*0.72);
+        ctx.stroke();
+        ctx.fillStyle = '#181c10';
+        ctx.beginPath(); ctx.arc(sx + r*0.30, hY + r*0.72, r*0.06, 0, Math.PI*2); ctx.fill();
 
     } else if (cid === 'bravo') {
         // ── BRAVO 重裝衝鋒：厚重頭盔 + 面罩 + 鉚釘 ──
@@ -12757,119 +12787,143 @@ function _drawCharHeadDetail(sx, hY, r, cid, c, f, vp) {
         ctx.beginPath(); ctx.arc(sx - hR*0.55, hY + hR*0.75, r*0.1, 0, Math.PI*2); ctx.fill();
 
     } else if (cid === 'india') {
-        // ── IRONSIDE 戰場醫療兵：白色醫療盔 + 超大紅十字 + 紅十字口罩 + 頭燈 ──
-        // 1. 白頭盔本體
-        ctx.fillStyle = hc;
-        ctx.strokeStyle = '#5a4838'; ctx.lineWidth = Math.max(1.2, r*0.12);
-        ctx.beginPath(); ctx.arc(sx, hY, r*1.04, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-        // 2. 頭盔下緣陰影帶（簡單矩形深色，不用 gradient）
-        ctx.fillStyle = '#a89880';
-        ctx.fillRect(sx - r*0.90, hY + r*0.24, r*1.80, r*0.14);
-        // 3. 護耳（白色側塊 + 灰邊）
-        ctx.fillStyle = hc;
-        ctx.fillRect(sx - r*1.10, hY - r*0.10, r*0.30, r*0.55);
-        ctx.fillRect(sx + r*0.80, hY - r*0.10, r*0.30, r*0.55);
-        ctx.strokeStyle = '#5a4838'; ctx.lineWidth = Math.max(0.5, r*0.05);
-        ctx.strokeRect(sx - r*1.10, hY - r*0.10, r*0.30, r*0.55);
-        ctx.strokeRect(sx + r*0.80, hY - r*0.10, r*0.30, r*0.55);
-        // 4. 超大紅十字（佔頭盔正面 75%）
+        // ── IRONSIDE 戰場醫療兵：圓拱醫療盔 + 鳥喙式呼吸面罩（廓型獨特） ──
+        // 1. 上半圓拱頭盔 + 下方梯形面罩（一體式輪廓 — 與 ALPHA 六角、JULIET 方型對比）
+        ctx.fillStyle = hc; ctx.strokeStyle = '#5a4838'; ctx.lineWidth = Math.max(1.4, r*0.14);
+        ctx.beginPath();
+        // 圓拱（左下起，順時針）
+        ctx.moveTo(sx - r*0.92, hY + r*0.20);
+        ctx.quadraticCurveTo(sx - r*0.92, hY - r*1.05, sx, hY - r*1.00);
+        ctx.quadraticCurveTo(sx + r*0.92, hY - r*1.05, sx + r*0.92, hY + r*0.20);
+        // 鳥喙面罩（從圓拱底部往外撐開 — 形成「梨型/燒瓶」廓型）
+        ctx.lineTo(sx + r*1.02, hY + r*0.50);
+        ctx.lineTo(sx + r*0.78, hY + r*0.95);
+        ctx.lineTo(sx + r*0.30, hY + r*1.05);
+        ctx.lineTo(sx - r*0.30, hY + r*1.05);
+        ctx.lineTo(sx - r*0.78, hY + r*0.95);
+        ctx.lineTo(sx - r*1.02, hY + r*0.50);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // 2. 頭盔頂部高光（暗示圓拱）
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.beginPath();
+        ctx.ellipse(sx - r*0.30, hY - r*0.75, r*0.30, r*0.10, -0.3, 0, Math.PI*2);
+        ctx.fill();
+        // 3. 頭盔/面罩交界帶（深色橫條 — 強化分區）
+        ctx.fillStyle = '#3a2c1c';
+        ctx.fillRect(sx - r*0.92, hY + r*0.18, r*1.84, r*0.06);
+        // 4. 大紅十字（在圓拱頂部 — 不是面罩 — 醫療辨識）
         ctx.fillStyle = '#dd1828';
-        // 縱條
-        ctx.fillRect(sx - r*0.22, hY - r*0.78, r*0.44, r*0.95);
-        // 橫條
-        ctx.fillRect(sx - r*0.65, hY - r*0.36, r*1.30, r*0.42);
-        // 紅十字白色描邊
+        ctx.fillRect(sx - r*0.18, hY - r*0.85, r*0.36, r*0.70);   // 縱
+        ctx.fillRect(sx - r*0.50, hY - r*0.50, r*1.00, r*0.36);   // 橫
         ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(0.7, r*0.07);
-        ctx.strokeRect(sx - r*0.22, hY - r*0.78, r*0.44, r*0.95);
-        ctx.strokeRect(sx - r*0.65, hY - r*0.36, r*1.30, r*0.42);
-        // 紅十字內亮紅高光
+        ctx.strokeRect(sx - r*0.18, hY - r*0.85, r*0.36, r*0.70);
+        ctx.strokeRect(sx - r*0.50, hY - r*0.50, r*1.00, r*0.36);
         ctx.fillStyle = '#ff5566';
-        ctx.fillRect(sx - r*0.17, hY - r*0.74, r*0.10, r*0.22);
-        // 5. 側頭燈（朝向側、橘色發光圓盤）
-        ctx.fillStyle = '#221608';
-        ctx.fillRect(sx + f*r*0.88, hY - r*0.30, r*0.25, r*0.22);
-        ctx.fillStyle = ac;
-        ctx.beginPath(); ctx.arc(sx + f*r*1.00, hY - r*0.19, r*0.10, 0, Math.PI*2); ctx.fill();
-        ctx.fillStyle = '#fff';
-        ctx.beginPath(); ctx.arc(sx + f*r*0.99, hY - r*0.21, r*0.04, 0, Math.PI*2); ctx.fill();
-        // 6. 護目鏡（橘色橫條，置於下方）
-        ctx.fillStyle = '#0a0a06';
-        ctx.fillRect(sx - r*0.78, hY + r*0.34, r*1.56, r*0.30);
-        ctx.fillStyle = vc;
-        ctx.fillRect(sx - r*0.72, hY + r*0.38, r*1.44, r*0.22);
-        // 鏡片高光
-        ctx.fillStyle = 'rgba(255,255,255,0.55)';
-        ctx.fillRect(sx - r*0.66, hY + r*0.42, r*0.32, r*0.06);
-        // 7. 醫療口罩（白底，下半部）
-        ctx.fillStyle = '#f4f0e0';
-        ctx.fillRect(sx - r*0.62, hY + r*0.68, r*1.24, r*0.40);
-        ctx.strokeStyle = '#888'; ctx.lineWidth = Math.max(0.5, r*0.05);
-        ctx.strokeRect(sx - r*0.62, hY + r*0.68, r*1.24, r*0.40);
-        // 8. 口罩中央紅十字（小）
+        ctx.fillRect(sx - r*0.13, hY - r*0.80, r*0.10, r*0.16);
+        // 5. 雙圓眼（鳥喙面罩上方左右兩顆 — 獨特生物感，類似瘟疫醫生）
+        const _eyeY = hY + r*0.32;
+        [-r*0.40, r*0.40].forEach(_dx => {
+            // 眼眶外環（金屬框）
+            ctx.fillStyle = '#0a0a06';
+            ctx.beginPath(); ctx.arc(sx + _dx, _eyeY, r*0.22, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = '#5a4838'; ctx.lineWidth = Math.max(0.6, r*0.06);
+            ctx.beginPath(); ctx.arc(sx + _dx, _eyeY, r*0.22, 0, Math.PI*2); ctx.stroke();
+            // 鏡片（暖橘玻璃）
+            ctx.fillStyle = vc;
+            ctx.beginPath(); ctx.arc(sx + _dx, _eyeY, r*0.16, 0, Math.PI*2); ctx.fill();
+            // 鏡片高光
+            ctx.fillStyle = 'rgba(255,255,255,0.65)';
+            ctx.beginPath(); ctx.arc(sx + _dx - r*0.06, _eyeY - r*0.06, r*0.05, 0, Math.PI*2); ctx.fill();
+        });
+        // 6. 鼻樑連接條（雙眼之間）
+        ctx.fillStyle = '#5a4838';
+        ctx.fillRect(sx - r*0.18, hY + r*0.28, r*0.36, r*0.08);
+        // 7. 中央呼吸器（鳥喙正中下方圓形濾罐）
+        ctx.fillStyle = '#3a2c1c'; ctx.strokeStyle = '#1a1208'; ctx.lineWidth = Math.max(0.5, r*0.06);
+        ctx.beginPath(); ctx.arc(sx, hY + r*0.78, r*0.20, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#888'; ctx.lineWidth = Math.max(0.4, r*0.04);
+        ctx.beginPath(); ctx.arc(sx, hY + r*0.78, r*0.13, 0, Math.PI*2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(sx, hY + r*0.78, r*0.07, 0, Math.PI*2); ctx.stroke();
+        // 8. 面罩中央小紅十字（呼吸器下方）
         ctx.fillStyle = '#cc2233';
-        ctx.fillRect(sx - r*0.08, hY + r*0.74, r*0.16, r*0.28);
-        ctx.fillRect(sx - r*0.22, hY + r*0.82, r*0.44, r*0.12);
+        ctx.fillRect(sx - r*0.04, hY + r*0.55, r*0.08, r*0.14);
+        ctx.fillRect(sx - r*0.10, hY + r*0.59, r*0.20, r*0.06);
 
     } else if (cid === 'juliet') {
-        // ── JULIET 工程兵：黃色硬殼工程帽 + 三防滑紋 + 大「J」標識 + 焊接護目鏡 ──
-        // 1. 黃硬帽本體（完整圓形，不用 quadratic 曲線）
-        ctx.fillStyle = hc;
-        ctx.strokeStyle = '#3a2808'; ctx.lineWidth = Math.max(1.2, r*0.12);
-        ctx.beginPath(); ctx.arc(sx, hY, r*1.04, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-        // 2. 帽頂上半深黃陰影帶
+        // ── JULIET 工程兵：方形硬式工程帽 + 凸出帽簷 + 焊接面甲（廓型獨特）──
+        // 1. 整體輪廓：方形硬殼帽 + 寬伸帽簷 + 下方梯形焊接面甲（與 ALPHA 六角、IRONSIDE 圓拱對比）
+        ctx.fillStyle = hc; ctx.strokeStyle = '#3a2808'; ctx.lineWidth = Math.max(1.4, r*0.14);
+        ctx.beginPath();
+        // 帽頂方形（兩側微內收）
+        ctx.moveTo(sx - r*0.78, hY - r*0.95);   // 左上
+        ctx.lineTo(sx + r*0.78, hY - r*0.95);   // 右上
+        ctx.lineTo(sx + r*0.85, hY - r*0.50);   // 右側下落
+        // 帽簷向外凸出（左右兩翼）
+        ctx.lineTo(sx + r*1.00, hY - r*0.50);
+        ctx.lineTo(sx + r*1.00, hY - r*0.20);
+        ctx.lineTo(sx + r*0.85, hY - r*0.20);
+        // 焊接面甲（梯形向下收）
+        ctx.lineTo(sx + r*0.78, hY + r*0.95);
+        ctx.lineTo(sx + r*0.30, hY + r*1.00);
+        ctx.lineTo(sx - r*0.30, hY + r*1.00);
+        ctx.lineTo(sx - r*0.78, hY + r*0.95);
+        ctx.lineTo(sx - r*0.85, hY - r*0.20);
+        // 左帽簷
+        ctx.lineTo(sx - r*1.00, hY - r*0.20);
+        ctx.lineTo(sx - r*1.00, hY - r*0.50);
+        ctx.lineTo(sx - r*0.85, hY - r*0.50);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // 2. 帽頂深黃陰影帶（暗示厚度）
         ctx.fillStyle = '#b88810';
-        ctx.fillRect(sx - r*0.78, hY - r*1.00, r*1.56, r*0.18);
-        // 3. 帽頂中央三條黑色防滑紋（粗直條）
+        ctx.fillRect(sx - r*0.74, hY - r*0.92, r*1.48, r*0.20);
+        // 3. 帽頂中央三條黑色防滑紋
         ctx.fillStyle = '#241808';
-        [-r*0.40, -r*0.04, r*0.32].forEach(dx => {
-            ctx.fillRect(sx + dx, hY - r*0.95, r*0.10, r*0.95);
+        [-r*0.36, -r*0.04, r*0.28].forEach(dx => {
+            ctx.fillRect(sx + dx, hY - r*0.92, r*0.10, r*0.50);
         });
-        // 4. 大帽簷（深黃橫條 — 頭盔正面下緣）
-        ctx.fillStyle = '#a87810';
-        ctx.fillRect(sx - r*0.95, hY + r*0.20, r*1.90, r*0.20);
-        ctx.strokeStyle = '#3a2808'; ctx.lineWidth = Math.max(0.6, r*0.06);
-        ctx.strokeRect(sx - r*0.95, hY + r*0.20, r*1.90, r*0.20);
-        // 5. 護耳（朝後及朝向側 — 黑橡膠 + 黃邊條）
-        ctx.fillStyle = '#1a1208';
-        ctx.fillRect(sx - r*1.10, hY - r*0.05, r*0.28, r*0.50);
-        ctx.fillRect(sx + r*0.82, hY - r*0.05, r*0.28, r*0.50);
-        ctx.fillStyle = ac;
-        ctx.fillRect(sx - r*1.10, hY + r*0.40, r*0.28, r*0.05);
-        ctx.fillRect(sx + r*0.82, hY + r*0.40, r*0.28, r*0.05);
-        // 6. 帽前大「J」標識（黑底黃字，覆蓋頭盔正面 50% 寬度）
+        // 4. 帽簷下緣深色加粗條（強化分區）
+        ctx.fillStyle = '#3a2808';
+        ctx.fillRect(sx - r*1.00, hY - r*0.22, r*2.00, r*0.04);
+        // 5. 大「J」標識（帽身正面 — 黑底黃字框）
         ctx.fillStyle = '#181208';
-        ctx.fillRect(sx - r*0.42, hY - r*0.70, r*0.84, r*0.55);
-        ctx.strokeStyle = ac; ctx.lineWidth = Math.max(0.7, r*0.08);
-        ctx.strokeRect(sx - r*0.42, hY - r*0.70, r*0.84, r*0.55);
-        // J 字 — 用直接 fillRect 拼出（避開 fillText 縮放問題）
-        // J 直幹（短）+ 底部彎鉤
+        ctx.fillRect(sx - r*0.30, hY - r*0.55, r*0.60, r*0.30);
+        ctx.strokeStyle = ac; ctx.lineWidth = Math.max(0.6, r*0.06);
+        ctx.strokeRect(sx - r*0.30, hY - r*0.55, r*0.60, r*0.30);
+        // J 字（fillRect 拼）
         ctx.fillStyle = ac;
-        ctx.fillRect(sx + r*0.05, hY - r*0.62, r*0.14, r*0.36);     // 直幹
-        ctx.fillRect(sx - r*0.20, hY - r*0.30, r*0.39, r*0.15);     // 彎鉤底
-        ctx.fillRect(sx - r*0.20, hY - r*0.42, r*0.12, r*0.20);     // 彎鉤左邊
-        // 7. 焊接護目鏡（黑色金屬框 + 黃綠玻璃）
+        ctx.fillRect(sx + r*0.04, hY - r*0.50, r*0.10, r*0.20);
+        ctx.fillRect(sx - r*0.16, hY - r*0.32, r*0.30, r*0.08);
+        ctx.fillRect(sx - r*0.16, hY - r*0.40, r*0.10, r*0.10);
+        // 6. 焊接面甲視窗（黑底黃綠玻璃條 — 一條長橫窗，與 ALPHA 雙橫條形成對比）
         ctx.fillStyle = '#0a0a06';
-        ctx.fillRect(sx - r*0.80, hY + r*0.42, r*1.60, r*0.36);
+        ctx.fillRect(sx - r*0.70, hY + r*0.18, r*1.40, r*0.28);
         ctx.fillStyle = vc;
-        ctx.fillRect(sx - r*0.74, hY + r*0.46, r*0.62, r*0.28);   // 左鏡
-        ctx.fillRect(sx + r*0.12, hY + r*0.46, r*0.62, r*0.28);   // 右鏡
-        // 鏡片高光（白色短條）
+        ctx.fillRect(sx - r*0.65, hY + r*0.22, r*1.30, r*0.20);
+        // 焊接面甲鉚釘（4 角）
+        ctx.fillStyle = '#888';
+        [[-r*0.66,r*0.22],[r*0.66,r*0.22],[-r*0.66,r*0.42],[r*0.66,r*0.42]].forEach(([_dx,_dy]) => {
+            ctx.beginPath(); ctx.arc(sx + _dx, hY + _dy, r*0.04, 0, Math.PI*2); ctx.fill();
+        });
+        // 視窗高光
         ctx.fillStyle = 'rgba(255,255,255,0.55)';
-        ctx.fillRect(sx - r*0.68, hY + r*0.50, r*0.26, r*0.06);
-        ctx.fillRect(sx + r*0.18, hY + r*0.50, r*0.26, r*0.06);
-        // 8. 中央橫梁（連接雙鏡）
+        ctx.fillRect(sx - r*0.55, hY + r*0.25, r*0.30, r*0.05);
+        // 7. 面甲下半（深黃工業面板）
+        ctx.fillStyle = '#a87810';
+        ctx.fillRect(sx - r*0.62, hY + r*0.50, r*1.24, r*0.45);
+        ctx.strokeStyle = '#3a2808'; ctx.lineWidth = Math.max(0.5, r*0.05);
+        ctx.strokeRect(sx - r*0.62, hY + r*0.50, r*1.24, r*0.45);
+        // 8. 下巴呼吸器（中央圓形濾罐 + 雙黑色導氣孔）
+        ctx.fillStyle = '#3a2c1c'; ctx.strokeStyle = '#1a1208'; ctx.lineWidth = Math.max(0.5, r*0.05);
+        ctx.beginPath(); ctx.arc(sx, hY + r*0.78, r*0.15, 0, Math.PI*2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#181208';
-        ctx.fillRect(sx - r*0.10, hY + r*0.42, r*0.20, r*0.36);
-        // 9. 下巴防塵罩（金屬灰）
-        ctx.fillStyle = '#4a3a2a';
-        ctx.fillRect(sx - r*0.50, hY + r*0.84, r*1.00, r*0.24);
-        ctx.strokeStyle = '#1a1208'; ctx.lineWidth = Math.max(0.5, r*0.05);
-        ctx.strokeRect(sx - r*0.50, hY + r*0.84, r*1.00, r*0.24);
-        // 濾網中心圓（黃環）
-        ctx.fillStyle = '#1a1208';
-        ctx.beginPath(); ctx.arc(sx, hY + r*0.96, r*0.10, 0, Math.PI*2); ctx.fill();
-        ctx.strokeStyle = ac; ctx.lineWidth = Math.max(0.5, r*0.06);
-        ctx.beginPath(); ctx.arc(sx, hY + r*0.96, r*0.10, 0, Math.PI*2); ctx.stroke();
+        [-r*0.06, r*0.06].forEach(_dx => {
+            ctx.beginPath(); ctx.arc(sx + _dx, hY + r*0.78, r*0.04, 0, Math.PI*2); ctx.fill();
+        });
+        // 雙側板螺絲
+        ctx.fillStyle = '#888';
+        [[-r*0.55,r*0.65],[r*0.55,r*0.65],[-r*0.55,r*0.85],[r*0.55,r*0.85]].forEach(([_dx,_dy]) => {
+            ctx.beginPath(); ctx.arc(sx + _dx, hY + _dy, r*0.045, 0, Math.PI*2); ctx.fill();
+        });
 
     } else {
         // ── 預設通用 ──
@@ -14594,6 +14648,70 @@ function drawMenu() {
     // 版本
     ctx.textAlign = 'left'; ctx.fillStyle = '#1a2a3a'; ctx.font = '10px Courier New';
     ctx.fillText('v1.0 | HTML5 Canvas', 10, CH - 8);
+
+    // ── 作者署名「LIUX」（右下角，高度美術化的英文草寫字體）──
+    {
+        ctx.save();
+        const _sigX = CW - 130;
+        const _sigY = CH - 28;
+        // 外發光暈
+        const _sigGlow = ctx.createRadialGradient(_sigX + 50, _sigY - 8, 0, _sigX + 50, _sigY - 8, 70);
+        _sigGlow.addColorStop(0, 'rgba(255,180,100,0.10)');
+        _sigGlow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = _sigGlow;
+        ctx.fillRect(_sigX - 10, _sigY - 40, 130, 50);
+        // 署名前綴小裝飾
+        ctx.fillStyle = '#3a4a5a'; ctx.font = '9px Courier New'; ctx.textAlign = 'right';
+        ctx.fillText('— A GAME BY —', _sigX + 95, _sigY - 24);
+        // 草寫主體（三層疊加：陰影、本體、亮邊）
+        const _drawSig = (offsetX, offsetY, color, blur, strokeWidth, fillOnly) => {
+            ctx.save();
+            ctx.shadowColor = color;
+            ctx.shadowBlur = blur;
+            ctx.translate(_sigX + offsetX, _sigY + offsetY);
+            ctx.rotate(-0.10);
+            ctx.fillStyle = color;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = strokeWidth;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            // 嘗試多個草寫字體，瀏覽器選第一個有的
+            ctx.font = "italic bold 36px 'Brush Script MT', 'Lucida Handwriting', 'Segoe Script', cursive";
+            ctx.textAlign = 'left';
+            if (fillOnly) {
+                ctx.fillText('Liux', 0, 0);
+            } else {
+                ctx.strokeText('Liux', 0, 0);
+                ctx.fillText('Liux', 0, 0);
+            }
+            ctx.restore();
+        };
+        // 1. 深陰影層
+        _drawSig(2, 2, 'rgba(0,0,0,0.6)', 6, 0, true);
+        // 2. 主色層（暖橘金 — 立體感）
+        _drawSig(0, 0, '#e89a3c', 10, 0, true);
+        // 3. 亮邊高光層
+        _drawSig(-0.6, -0.6, '#ffd680', 0, 0, true);
+        // 4. 草寫底部裝飾橫劃 — 從 L 下方延伸到 x 右邊
+        ctx.strokeStyle = '#e89a3c';
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = 'round';
+        ctx.shadowColor = '#e89a3c';
+        ctx.shadowBlur = 6;
+        ctx.beginPath();
+        ctx.moveTo(_sigX + 4,   _sigY + 6);
+        ctx.bezierCurveTo(
+            _sigX + 30, _sigY + 12,
+            _sigX + 70, _sigY + 4,
+            _sigX + 96, _sigY + 8
+        );
+        ctx.stroke();
+        // 5. 末端小裝飾點（簽名收尾）
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#ffd680';
+        ctx.beginPath(); ctx.arc(_sigX + 99, _sigY + 8, 1.5, 0, Math.PI*2); ctx.fill();
+        ctx.restore();
+    }
 
     // ── 全螢幕按鈕（右上角）──
     const fsBtnX = CW - 140, fsBtnY = 8, fsBtnW = 130, fsBtnH = 30;

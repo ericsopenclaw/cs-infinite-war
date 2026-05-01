@@ -1697,6 +1697,18 @@ function spawnBullet(owner, x, y, angle, weapDef) {
 }
 
 function updateBullets(characters) {
+    // 安全上限：子彈累積太多時，從最舊敵方子彈開始砍（保護玩家/隊友子彈）
+    if (bullets.length > 220) {
+        let _killed = 0;
+        const _target = bullets.length - 220;
+        for (let i = 0; i < bullets.length && _killed < _target; i++) {
+            if (bullets[i].owner && bullets[i].owner.team === 't') {
+                bullets.splice(i, 1); i--; _killed++;
+            }
+        }
+        // 還超量就無差別砍最舊
+        if (bullets.length > 220) bullets.splice(0, bullets.length - 220);
+    }
     for (let i = bullets.length - 1; i >= 0; i--) {
         const b = bullets[i];
         const prevX = b.x, prevY = b.y;
@@ -5271,16 +5283,16 @@ class Player extends Character {
                     // 多層次毀天滅地音效
                     if (SFX.nukeExplosion) SFX.nukeExplosion();
                     else if (SFX.explosion) { SFX.explosion(); setTimeout(() => SFX.explosion(), 80); setTimeout(() => SFX.explosion(), 180); }
-                    // 大量爆破粒子（地面噴發）
-                    spawnParticles(_player.x, _player.y - 40, 120, { color:'#ffff80', speed:18, decay:0.02, size:6, gravity:-0.08, upBias:2.0 });
-                    spawnParticles(_player.x, _player.y - 40, 80,  { color:'#ff8800', speed:14, decay:0.025, size:5 });
-                    spawnParticles(_player.x, _player.y - 40, 60,  { color:'#ff4400', speed:10, decay:0.03, size:4 });
-                    spawnParticles(_player.x, _player.y - 40, 40,  { color:'#ffffff', speed:8, decay:0.04, size:3 });
+                    // 爆破粒子（地面噴發 — 量適中以保效能）
+                    spawnParticles(_player.x, _player.y - 40, 50, { color:'#ffff80', speed:18, decay:0.025, size:6, gravity:-0.08, upBias:2.0 });
+                    spawnParticles(_player.x, _player.y - 40, 35, { color:'#ff8800', speed:14, decay:0.030, size:5 });
+                    spawnParticles(_player.x, _player.y - 40, 25, { color:'#ff4400', speed:10, decay:0.035, size:4 });
+                    spawnParticles(_player.x, _player.y - 40, 15, { color:'#ffffff', speed:8,  decay:0.045, size:3 });
                     // 第二波粒子（300ms 後）
                     setTimeout(() => {
                         if (!game || game.state !== 'playing') return;
-                        spawnParticles(_player.x, _player.y - 100, 50, { color:'#ffaa44', speed:12, decay:0.03, size:5, gravity:-0.05 });
-                        spawnParticles(_player.x, _player.y - 100, 40, { color:'#ff6622', speed:10, decay:0.035, size:4 });
+                        spawnParticles(_player.x, _player.y - 100, 25, { color:'#ffaa44', speed:12, decay:0.035, size:5, gravity:-0.05 });
+                        spawnParticles(_player.x, _player.y - 100, 18, { color:'#ff6622', speed:10, decay:0.040, size:4 });
                     }, 300);
                     // 大範圍清場：玩家前後 1500px 內所有敵人
                     const R = 1500;
@@ -5953,10 +5965,10 @@ class Bot extends Character {
                         }
                     }
                 } else {
-                    // 隊友（軍團模式）大幅提升開火慾望，與玩家分擔火力
+                    // 隊友（軍團模式）：開火頻率比敵人高，但不要逼近滿格（性能 + 平衡）
                     let shootChance;
                     if (this.isSquadAlly) {
-                        shootChance = this.accuracy * 0.95;  // 接近 1.0 = 每幀都有極高機率開火（fireRate 控制節奏）
+                        shootChance = this.accuracy * 0.55;  // 0.85 × 0.55 ≈ 0.47/frame，由 fireRate 控制節奏
                     } else {
                         shootChance = this.accuracy * (this.isAggressive ? 0.45 + globalPressureLevel * 0.03 : 0.38);
                     }
@@ -14537,17 +14549,17 @@ function drawMenu() {
                 }
             }
 
-            // ── 10. 邊緣裝飾小點（中央卡，環繞 8 個方位的小圓點）──
+            // ── 10. 邊緣裝飾小點（中央卡，環繞 8 個方位的小圓點 — 無 shadowBlur 省效能）──
             if (isCenter) {
                 const _dotR = avR + 14;
                 ctx.save();
-                ctx.fillStyle = _accFull;
-                ctx.shadowColor = _accFull; ctx.shadowBlur = 4;
                 for (let _di = 0; _di < 8; _di++) {
                     const _ang = -Math.PI / 2 + _di * Math.PI / 4;
                     const _dx = avCX + Math.cos(_ang) * _dotR;
                     const _dy = avCY + Math.sin(_ang) * _dotR;
                     const _pulse = 0.4 + 0.6 * Math.sin(menuFrame * 0.08 + _di * 0.7);
+                    // 用 alpha 模擬發光感，省下 shadowBlur 開銷
+                    ctx.fillStyle = _accFull;
                     ctx.globalAlpha = _pulse;
                     ctx.beginPath(); ctx.arc(_dx, _dy, 1.6, 0, Math.PI * 2); ctx.fill();
                 }

@@ -5888,8 +5888,10 @@ class Bot extends Character {
                 const isSniper = this.getCurrentWeapon() === 'awp';
                 // 所有 bot 的基準目標：軀幹中央（非頭部）
                 const bodyTargetY = this.target.y - this.target.getH() * 0.35;
-                const spreadX = isSniper ? 300 : (1 - this.accuracy) * 200;
-                const spreadY = isSniper ? 180 : (1 - this.accuracy) * 140;
+                // 隊友 spread 額外縮小 50%（命中率明顯提升，不再亂打空氣）
+                const _spreadMult = this.isSquadAlly ? 0.4 : 1.0;
+                const spreadX = (isSniper ? 300 : (1 - this.accuracy) * 200) * _spreadMult;
+                const spreadY = (isSniper ? 180 : (1 - this.accuracy) * 140) * _spreadMult;
                 const aimX = this.target.x + (Math.random() - 0.5) * spreadX;
                 const aimY = bodyTargetY + (Math.random() - 0.5) * spreadY;
                 this.aimAngle = Math.atan2(aimY - (this.y - this.getH() * 0.5), aimX - this.x);
@@ -5907,7 +5909,13 @@ class Bot extends Character {
                         }
                     }
                 } else {
-                    const shootChance = this.accuracy * (this.isAggressive ? 0.45 + globalPressureLevel * 0.03 : 0.38);
+                    // 隊友（軍團模式）大幅提升開火慾望，與玩家分擔火力
+                    let shootChance;
+                    if (this.isSquadAlly) {
+                        shootChance = this.accuracy * 0.95;  // 接近 1.0 = 每幀都有極高機率開火（fireRate 控制節奏）
+                    } else {
+                        shootChance = this.accuracy * (this.isAggressive ? 0.45 + globalPressureLevel * 0.03 : 0.38);
+                    }
                     if (Math.random() < shootChance) this.tryShoot(this.aimAngle, characters);
                 }
 
@@ -9174,10 +9182,10 @@ class Game {
                     pistol:300, ak47:450, m4a1:450, awp:75, shotgun:160,
                     smg:600, dual_pistol:480, knife:Infinity, blade:Infinity
                 };
-                // 高精度 AI（讓隊友能跟玩家分擔火力）
-                ally.reactTime = 800;
-                ally.accuracy  = 0.55;     // 0.40 → 0.55（開火頻率 ~×1.4）
-                ally.visionRange = 820;
+                // 高精度 AI（讓隊友能跟玩家分擔火力 — 大幅提升開火頻率與反應）
+                ally.reactTime = 350;       // 800 → 350（看到敵人後反應時間 / alert→attack 過渡）
+                ally.accuracy  = 0.85;      // 0.55 → 0.85（接近玩家精準度）
+                ally.visionRange = 1100;    // 820 → 1100（看更遠先發制人）
                 ally.isAlly = true;
                 ally.isAggressive = true;
                 ally.isSquadAlly = true;
@@ -11634,8 +11642,10 @@ class Game {
                 const _scored = _members.map((m, i) => ({
                     member: m, isPlayer: i === 0,
                     charDef: m._charDef || CHAR_ROSTER[0],
-                    // 玩家直接用左方 BATTLE SCORE，確保軍階與左面板一致
+                    // 玩家直接用左方 BATTLE SCORE，確保軍階與左面板一致（顯示用）
                     score: i === 0 ? score : _scoreMember(m),
+                    // MVP 比較用：所有人都用相同的純戰鬥貢獻分（去除玩家獨享的 distance/time/heli/streak/merit 加成）
+                    combatScore: _scoreMember(m),
                     kills: m.kills || 0, deaths: m.deaths || 0,
                     hs: m.headshotKills || 0,
                     dmgD: m.damageDealt || 0, dmgT: m.damageTaken || 0,
@@ -11648,7 +11658,8 @@ class Game {
                 const _totalDmgT = Math.max(1, _scored.reduce((a, sc) => a + sc.dmgT, 0));
                 const _maxScore = Math.max(100, ..._scored.map(s => s.score));
                 _scored.forEach(s => { s.rating = Math.min(10, (s.score / _maxScore) * 10); });
-                const _mvpIdx = _scored.reduce((best, s, i, arr) => s.score > arr[best].score ? i : best, 0);
+                // MVP 用 combatScore 比較（公平，不含玩家獨享分），平手時優先給戰鬥分高者
+                const _mvpIdx = _scored.reduce((best, s, i, arr) => s.combatScore > arr[best].combatScore ? i : best, 0);
                 const _gradeOf = (r) => r >= 9 ? 'S' : r >= 7.5 ? 'A' : r >= 5.5 ? 'B' : r >= 3.5 ? 'C' : 'D';
                 const _gradeCol = (g) => ({ S:'#ffdd00', A:'#88ff66', B:'#55aaff', C:'#aa88cc', D:'#888888' })[g];
                 // 軍階：直接沿用外層 BATTLE SCORE 的 RANKS 表（line 9857），確保左右一致

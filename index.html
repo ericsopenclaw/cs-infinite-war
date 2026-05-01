@@ -51,17 +51,6 @@ canvas { display: block; cursor: none; }
       <line x1="-22" y1="0" x2="-18" y2="0"/>
     </g>
   </g>
-  <!-- 外層四角 HUD 括弧 -->
-  <g stroke="#00ff88" stroke-width="1.8" fill="none" stroke-linecap="square">
-    <!-- 左上 -->
-    <polyline points="-14,-10 -14,-14 -10,-14"/>
-    <!-- 右上 -->
-    <polyline points="10,-14 14,-14 14,-10"/>
-    <!-- 左下 -->
-    <polyline points="-14,10 -14,14 -10,14"/>
-    <!-- 右下 -->
-    <polyline points="10,14 14,14 14,10"/>
-  </g>
   <!-- 十字線（中央留空的戰術準心） -->
   <g stroke="#00ff88" stroke-width="1.5" stroke-linecap="square">
     <line x1="-10" y1="0" x2="-3" y2="0"/>
@@ -72,13 +61,6 @@ canvas { display: block; cursor: none; }
   <!-- 中央瞄準點（空心圓 + 實心點） -->
   <circle cx="0" cy="0" r="2.5" fill="none" stroke="#00ff88" stroke-width="0.8"/>
   <circle cx="0" cy="0" r="0.9" fill="#00ff88"/>
-  <!-- 斜向短刻度 -->
-  <g stroke="#00ff88" stroke-width="0.8" opacity="0.55">
-    <line x1="7" y1="7" x2="9.5" y2="9.5"/>
-    <line x1="-7" y1="7" x2="-9.5" y2="9.5"/>
-    <line x1="7" y1="-7" x2="9.5" y2="-9.5"/>
-    <line x1="-7" y1="-7" x2="-9.5" y2="-9.5"/>
-  </g>
 </svg>
 </div>
 <script>
@@ -13990,28 +13972,7 @@ function drawMenu() {
             ctx.fillRect(avCX - avR - 2, avCY - avR - 2, (avR + 2) * 2, (avR + 2) * 2);
             ctx.restore();
 
-            // ── 8. 軍規角落支架（4 個 L 形小裝飾，HUD 風）──
-            if (isCenter) {
-                const _br = avR + 12;
-                const _bl = 8;
-                ctx.save();
-                ctx.strokeStyle = _accFull;
-                ctx.lineWidth = 1.6;
-                ctx.shadowColor = _accFull; ctx.shadowBlur = 6;
-                // 4 個對角的 L 型支架
-                [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([_sx, _sy]) => {
-                    const _x = avCX + _sx * _br * 0.707;
-                    const _y = avCY + _sy * _br * 0.707;
-                    ctx.beginPath();
-                    ctx.moveTo(_x - _sx * _bl, _y);
-                    ctx.lineTo(_x, _y);
-                    ctx.lineTo(_x, _y - _sy * _bl);
-                    ctx.stroke();
-                });
-                ctx.restore();
-            }
-
-            // ── 9. 掃描線（中央卡才有，慢速垂直掃描）──
+            // ── 8. 掃描線（中央卡才有，慢速垂直掃描）──
             if (isCenter) {
                 const _scanT = ((menuFrame * 0.5) % (avR * 4)) - avR * 2;
                 const _scanY = avCY + _scanT;

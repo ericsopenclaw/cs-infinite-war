@@ -9638,7 +9638,9 @@ class Game {
     }
 
     update(timestamp) {
-        const dt = Math.min(timestamp - this.lastTime, 50);
+        // dt 上限 100ms（原 50ms 太緊：偶發慢幀會被截掉導致世界『慢動作』感
+        // 100ms = 10fps 才開始截斷，讓 20fps 以上仍維持真實時間流速）
+        const dt = Math.min(timestamp - this.lastTime, 100);
         this.lastTime = timestamp;
 
         if (this.state !== 'playing') return;

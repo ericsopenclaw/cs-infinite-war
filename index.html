@@ -5690,11 +5690,17 @@ class Bot extends Character {
         const dist = Math.sqrt(distSq);
         const steps = Math.max(2, Math.ceil(dist / 24));
         const _baseY = this.y - this.getH() * 0.5;
+        // 預先計算射線 bbox，內層快速跳過完全不在範圍的 rect
+        const _lineMinX = Math.min(this.x, target.x), _lineMaxX = Math.max(this.x, target.x);
+        const _lineMinY = Math.min(_baseY, _baseY + dy), _lineMaxY = Math.max(_baseY, _baseY + dy);
         for (let s = 1; s < steps; s++) {
             const t  = s / steps;
             const rx = this.x + dx * t;
             const ry = _baseY + dy * t;
             for (const rect of solidRects) {
+                // bbox 早跳：rect 完全在射線 bbox 之外則跳過
+                if (rect.x + rect.w < _lineMinX || rect.x > _lineMaxX) continue;
+                if (rect.y + rect.h < _lineMinY || rect.y > _lineMaxY) continue;
                 if (rx > rect.x && rx < rect.x + rect.w && ry > rect.y && ry < rect.y + rect.h) {
                     return false;
                 }
@@ -5764,12 +5770,28 @@ class Bot extends Character {
         }
 
         // 找玩家目標（隱形 / 高空中 = 無法偵測）
+        // 性能優化：每 3 幀掃一次 canSee（~20Hz，足夠 AI 反應），其餘幀沿用上次結果
         let visibleTarget = null;
-        for (const p of players) {
-            if (p.dead || p.ghostCloak) continue;
-            // 彈簧跳躍高空中(150px以上)：敵人看不到
-            if (p.y < this.y - 150 && !p.onGround) continue;
-            if (this.canSee(p)) { visibleTarget = p; break; }
+        this._visScanCD = (this._visScanCD || 0) - 1;
+        const _shouldRescan = this._visScanCD <= 0
+            || !this._lastVisTarget
+            || this._lastVisTarget.dead;
+        if (_shouldRescan) {
+            for (const p of players) {
+                if (p.dead || p.ghostCloak) continue;
+                // 彈簧跳躍高空中(150px以上)：敵人看不到
+                if (p.y < this.y - 150 && !p.onGround) continue;
+                if (this.canSee(p)) { visibleTarget = p; break; }
+            }
+            this._lastVisTarget = visibleTarget;
+            this._visScanCD = 3;  // 3 幀後再掃
+        } else {
+            // 沿用上次結果（仍要驗證 dead/ghost）
+            const _t = this._lastVisTarget;
+            if (_t && !_t.dead && !_t.ghostCloak
+                && !(_t.y < this.y - 150 && !_t.onGround)) {
+                visibleTarget = _t;
+            }
         }
 
         // 狀態機

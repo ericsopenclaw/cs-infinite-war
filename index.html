@@ -11703,6 +11703,12 @@ class Game {
                     // 星星 + 名稱 + 英文 — 統一 baseline 在 ryCenter + 5
                     const _baseY = ryCenter + (_row.spec.fontMain * 0.35);
 
+                    // ── 三段配置：★N 區 / ▶ 區（僅 current）/ 中文名 區 ──
+                    // 焦點放大版要避免擠在一起
+                    const _starX  = LP_X + 10;                       // ★ 起點
+                    const _arrowX = LP_X + (isCurrentFocus ? 42 : 30);  // ▶ 起點（focus 後挪）
+                    const _nameX  = LP_X + (isCurrentFocus ? 64 : 44); // 中文起點（focus 後挪）
+
                     // 星星標示
                     const _starN = r.stars || 0;
                     const _starColor = isCurrentFocus ? r.color
@@ -11712,7 +11718,19 @@ class Game {
                         ctx.fillStyle = _starColor;
                         ctx.font = `${_row.spec.weight} ${_row.spec.fontSt}px Courier New`;
                         ctx.textAlign = 'left';
-                        ctx.fillText('★' + _starN, LP_X + 14, _baseY);
+                        ctx.fillText('★' + _starN, _starX, _baseY);
+                    }
+
+                    // 焦點：左側 ▶ 動態箭頭（先畫，避免被中文蓋）
+                    if (isCurrentFocus) {
+                        const _arrPulse = 0.7 + 0.3 * Math.sin(Date.now() * 0.006);
+                        ctx.fillStyle = r.color;
+                        ctx.shadowColor = r.color; ctx.shadowBlur = 6 * _arrPulse;
+                        // 箭頭略小於主字體，避免擠壓中文
+                        ctx.font = `bold ${Math.max(10, _row.spec.fontMain - 4)}px Courier New`;
+                        ctx.textAlign = 'left';
+                        ctx.fillText('▶', _arrowX, _baseY);
+                        ctx.shadowBlur = 0;
                     }
 
                     // 中文軍階名
@@ -11728,18 +11746,8 @@ class Game {
                     }
                     ctx.font = `${_row.spec.weight} ${_row.spec.fontMain}px Courier New`;
                     ctx.textAlign = 'left';
-                    ctx.fillText(r.name, LP_X + 44, _baseY);
+                    ctx.fillText(r.name, _nameX, _baseY);
                     ctx.shadowBlur = 0;
-
-                    // 焦點：左側 ▶ 動態箭頭
-                    if (isCurrentFocus) {
-                        const _arrPulse = 0.7 + 0.3 * Math.sin(Date.now() * 0.006);
-                        ctx.fillStyle = r.color;
-                        ctx.shadowColor = r.color; ctx.shadowBlur = 6 * _arrPulse;
-                        ctx.font = `bold ${_row.spec.fontMain}px Courier New`;
-                        ctx.fillText('▶', LP_X + 30, _baseY);
-                        ctx.shadowBlur = 0;
-                    }
 
                     // 英文軍階名（右對齊）
                     if (isCurrentFocus) {

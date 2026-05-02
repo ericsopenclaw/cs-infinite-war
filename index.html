@@ -770,7 +770,7 @@ const CHAR_ROSTER = [
     },
     {
         id: 'juliet', name: 'JULIET', title: '工程兵',
-        desc: '爆炸傷害+30% ‧ 地雷哨砲 ‧ 砲擊呼叫',
+        desc: '爆炸傷害+30% ‧ 防禦工事 / 瞭望台 / 大砲台',
         hp: 330, speed: 4.5, armor: 25, grenades: 2,
         weapons: ['ak47','shotgun','pistol','knife'],
         mag:     { ak47:30, shotgun:8, pistol:12, knife:Infinity },
@@ -781,9 +781,9 @@ const CHAR_ROSTER = [
         passivePistolBonus: 1.0,
         passiveExplosiveBoost: 1.30,     // 爆炸物（手榴彈/地雷/砲擊）傷害 ×1.30
         skills: [
-            { key:'q', icon:'⛏', label:'Q 地雷部署', desc:'前方放置感應地雷(80px觸發/200傷害)',     color:'#ffaa44', cost:30, duration:0    },
-            { key:'w', icon:'⚙', label:'W 哨兵砲塔', desc:'部署8秒自動砲塔(350px範圍/25傷)',        color:'#ffcc44', cost:45, duration:8000 },
-            { key:'e', icon:'☢', label:'E 砲擊呼叫', desc:'前方降下5枚火炮(各120傷害+爆風)',         color:'#ff6622', cost:65, duration:0    },
+            { key:'q', icon:'🧱', label:'Q 防禦工事', desc:'前方架設沙包牆(0.6s)，吸收5發子彈或維持12s', color:'#a8854a', cost:40, duration:12000 },
+            { key:'w', icon:'⛺', label:'W 瞭望台',    desc:'架設(0.8s)瞭望台，250px內隊友視野×2/傷害+30%/射程+25%，維持12s', color:'#ffdd88', cost:55, duration:12000 },
+            { key:'e', icon:'🎯', label:'E 大砲台',    desc:'架設(1.1s)重砲台，每1.5s對直升機/BOSS/精銳投射巨彈(240傷+爆風)，維持15s', color:'#ff8844', cost:80, duration:15000 },
         ],
     },
 ];
@@ -939,7 +939,11 @@ const BIG_SPRING_LAUNCH_VY = -28; // 大彈簧速度（強力彈射）
 function rebuildSolidRects() {
     // 大樹未破壞時阻擋通行；小樹和已破壞的樹不阻擋
     const solidTrees = trees.filter(t => t.size === 'large' && !t.broken);
-    solidRects = [...platforms, ...boxes, ...springs, ...solidTrees];
+    // JULIET 防禦工事：架設完成後加入 solidRects 阻擋子彈
+    const activeBarricades = barricades.filter(b => b.setupT === 0).map(b => ({
+        x: b.x - b.w / 2, y: b.y - b.h, w: b.w, h: b.h, isBarricade: true, _src: b,
+    }));
+    solidRects = [...platforms, ...boxes, ...springs, ...solidTrees, ...activeBarricades];
 }
 
 // ── 瞭望台 ──
@@ -1688,6 +1692,11 @@ const bullets = [];
 
 function spawnBullet(owner, x, y, angle, weapDef) {
     const count = weapDef.pellets || 1;
+    // JULIET 瞭望台 buff：射程倍率（透過 life 延長）
+    let lifeMult = 1.0;
+    if (owner && owner._juliBuffEnd && owner._juliBuffEnd > Date.now() && owner._juliRangeMult) {
+        lifeMult = owner._juliRangeMult;
+    }
     for (let i = 0; i < count; i++) {
         const spread = (Math.random() - 0.5) * weapDef.spread * (Math.PI / 180);
         const a = angle + spread;
@@ -1700,7 +1709,7 @@ function spawnBullet(owner, x, y, angle, weapDef) {
             pierce: !!weapDef.pierce,
             explosive: !!weapDef.explosive,
             homing: !!weapDef.homing,
-            life: 120,
+            life: Math.round(120 * lifeMult),
             startX: x, startY: y,
             color: weapDef.homing ? '#ccff44' : (weapDef.explosive ? '#ff8800' : (weapDef.type === 'sniper' ? '#88eeff' : '#ffee88')),
         });
@@ -1816,6 +1825,12 @@ function updateBullets(characters) {
 
         // 撞牆/地面處理
         if (hitSolid) {
+            // ── JULIET 防禦工事受擊：扣 HP，撐到 0 時直接清除 ──
+            if (hitSolidRect && hitSolidRect.isBarricade && hitSolidRect._src) {
+                hitSolidRect._src.hp = Math.max(0, hitSolidRect._src.hp - 1);
+                spawnParticles(solidHitP.x, solidHitP.y, 5,
+                    { color:'#a08850', speed:3, decay:0.08, size:2.5, gravity:0.18 });
+            }
             // ── 大樹受擊：扣血並顯示損壞；HP 歸零時破壞 ──
             if (hitSolidRect && hitSolidRect.size === 'large' && !hitSolidRect.broken) {
                 hitSolidRect.hp -= b.damage;
@@ -2349,6 +2364,10 @@ const airBombs = []; // HOTEL { x, y, vy, owner, damage, radius, active }
 // JULIET 工程兵實體
 const landmines     = []; // { x, y, owner, life, armed, armTime, triggerR, blastR, blastDmg }
 const sentryTurrets = []; // { x, y, owner, life, fireCD, range, lastAng }
+// JULIET 工程兵：防禦工事 / 瞭望台 / 大砲台
+const barricades      = []; // { x, y, w, h, owner, life, setupT, hp, maxHp }
+const juliWatchtowers = []; // { x, y, owner, life, setupT, radius, dmgMult, rangeMult, visionMult }
+const heavyCannons    = []; // { x, y, owner, life, setupT, fireCD, lastAng, damage, blastR }
 // INDIA 醫療兵治療場
 const healZones     = []; // { x, y, owner, life, pulseT, radius, healPerPulse }
 // ECHO 戰術核彈視覺狀態
@@ -2550,6 +2569,320 @@ function drawHealZones(cam) {
         ctx.restore();
     });
 }
+
+// ── JULIET Q：防禦工事（沙包牆，能擋子彈一段時間或固定 HP） ──
+function updateBarricades(dt) {
+    let dirty = false;
+    for (let i = barricades.length - 1; i >= 0; i--) {
+        const b = barricades[i];
+        if (b.setupT > 0) {
+            b.setupT = Math.max(0, b.setupT - dt);
+            if (b.setupT === 0) {
+                spawnParticles(b.x, b.y - b.h * 0.3, 12, { color:'#ccaa66', speed:3, decay:0.06, size:2.5 });
+                dirty = true;
+            }
+            continue;
+        }
+        b.life -= dt;
+        if (b.life <= 0 || b.hp <= 0) {
+            spawnParticles(b.x, b.y - b.h * 0.3, 18, { color:'#aa8855', speed:5, decay:0.05, size:3 });
+            spawnParticles(b.x, b.y - b.h * 0.3, 8,  { color:'#ddccaa', speed:3, decay:0.08, size:2 });
+            barricades.splice(i, 1);
+            dirty = true;
+        }
+    }
+    if (dirty) rebuildSolidRects();
+}
+function drawBarricades(cam) {
+    const _vMaxX = GW / ZOOM, _vMaxY = GH / ZOOM;
+    barricades.forEach(b => {
+        const x = b.x - cam.x, y = b.y - cam.y;
+        if (x + b.w < -20 || x - b.w > _vMaxX + 20 || y + b.h < -20 || y > _vMaxY + 20) return;
+        if (b.setupT > 0) {
+            // 架設中：半透明預覽 + 進度條
+            const setupMax = b.setupMax || 600;
+            const pct = 1 - b.setupT / setupMax;
+            ctx.save();
+            ctx.globalAlpha = 0.35 + 0.4 * pct;
+            ctx.fillStyle = '#a08850';
+            ctx.fillRect(x - b.w / 2, y - b.h, b.w, b.h);
+            ctx.globalAlpha = 0.85;
+            ctx.fillStyle = 'rgba(0,0,0,0.7)';
+            ctx.fillRect(x - 18, y - b.h - 10, 36, 4);
+            ctx.fillStyle = '#ffcc44';
+            ctx.fillRect(x - 18, y - b.h - 10, 36 * pct, 4);
+            ctx.restore();
+            return;
+        }
+        // 沙包牆主體
+        ctx.fillStyle = '#7a6038';
+        ctx.fillRect(x - b.w / 2, y - b.h, b.w, b.h);
+        // 沙包紋路
+        ctx.fillStyle = '#5c4828';
+        for (let r = 0; r < Math.floor(b.h / 14); r++) {
+            ctx.fillRect(x - b.w / 2, y - b.h + r * 14, b.w, 1);
+        }
+        ctx.fillStyle = '#a8854a';
+        ctx.fillRect(x - b.w / 2, y - b.h, b.w, 2);
+        // 中央十字補強
+        ctx.fillStyle = '#3a2a16';
+        ctx.fillRect(x - 1, y - b.h + 4, 2, b.h - 8);
+        // HP 條
+        const hpPct = Math.max(0, b.hp / b.maxHp);
+        ctx.fillStyle = 'rgba(0,0,0,0.65)';
+        ctx.fillRect(x - b.w / 2, y - b.h - 6, b.w, 3);
+        ctx.fillStyle = hpPct > 0.5 ? '#88dd66' : (hpPct > 0.25 ? '#ddcc44' : '#dd6644');
+        ctx.fillRect(x - b.w / 2, y - b.h - 6, b.w * hpPct, 3);
+    });
+}
+
+// ── JULIET W：瞭望台（共享視野 + 周圍隊友傷害&射程加成） ──
+function updateJuliWatchtowers(dt, characters) {
+    const now = Date.now();
+    for (let i = juliWatchtowers.length - 1; i >= 0; i--) {
+        const t = juliWatchtowers[i];
+        if (t.setupT > 0) {
+            t.setupT = Math.max(0, t.setupT - dt);
+            if (t.setupT === 0) {
+                spawnParticles(t.x, t.y - 80, 18, { color:'#ffdd88', speed:4, decay:0.05, size:3 });
+                if (t.owner && !t.owner.dead) {
+                    floatingTexts.push({ x: t.x, y: t.y - 130, text: '⛺ 瞭望台啟動', life: 1.4, color: '#ffdd88', big: true });
+                }
+            }
+            continue;
+        }
+        t.life -= dt;
+        if (t.life <= 0) {
+            spawnParticles(t.x, t.y - 60, 14, { color:'#aa8866', speed:4, decay:0.06, size:2.5 });
+            juliWatchtowers.splice(i, 1);
+            continue;
+        }
+        // 對範圍內的同隊角色施加 buff（視野 + 傷害 + 射程）
+        const team = t.owner ? t.owner.team : 'ct';
+        const r2 = t.radius * t.radius;
+        for (const ch of characters) {
+            if (ch.dead || ch.team !== team) continue;
+            const dx = ch.x - t.x, dy = ch.y - t.y;
+            if (dx * dx + dy * dy < r2) {
+                ch._juliBuffEnd = now + 200;        // 200ms 寬限續期
+                ch._juliDmgMult  = t.dmgMult;
+                ch._juliRangeMult = t.rangeMult;
+                ch._juliVisionMult = t.visionMult;
+            }
+        }
+    }
+}
+function drawJuliWatchtowers(cam) {
+    const _vMaxX = GW / ZOOM, _vMaxY = GH / ZOOM;
+    juliWatchtowers.forEach(t => {
+        const x = t.x - cam.x, y = t.y - cam.y;
+        if (x + 100 < 0 || x - 100 > _vMaxX || y + 20 < 0 || y - 200 > _vMaxY) return;
+        const setupMax = t.setupMax || 800;
+        const setupPct = t.setupT > 0 ? (1 - t.setupT / setupMax) : 1;
+        ctx.save();
+        // 範圍環（淡）
+        if (t.setupT === 0) {
+            const pulse = 0.5 + 0.5 * Math.sin(Date.now() * 0.005);
+            ctx.globalAlpha = 0.10 + 0.06 * pulse;
+            ctx.fillStyle = '#ffdd88';
+            ctx.beginPath(); ctx.arc(x, y - 4, t.radius, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = 0.30;
+            ctx.strokeStyle = '#ffdd88'; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(x, y - 4, t.radius * (0.7 + 0.3 * pulse), 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.globalAlpha = 0.35 + 0.65 * setupPct;
+        // 鷹架四腳（梯形）
+        const baseW = 38, topW = 22, h = 110;
+        ctx.strokeStyle = '#7a5a2a'; ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x - baseW, y); ctx.lineTo(x - topW, y - h);
+        ctx.moveTo(x + baseW, y); ctx.lineTo(x + topW, y - h);
+        ctx.moveTo(x - baseW * 0.4, y); ctx.lineTo(x - topW * 0.4, y - h);
+        ctx.moveTo(x + baseW * 0.4, y); ctx.lineTo(x + topW * 0.4, y - h);
+        ctx.stroke();
+        // 橫向支撐
+        ctx.lineWidth = 2;
+        for (let i = 1; i <= 3; i++) {
+            const yi = y - (h * i / 4);
+            const wi = baseW - (baseW - topW) * (i / 4);
+            ctx.beginPath();
+            ctx.moveTo(x - wi, yi); ctx.lineTo(x + wi, yi);
+            ctx.stroke();
+        }
+        // 頂部平台
+        ctx.fillStyle = '#a87844';
+        ctx.fillRect(x - topW - 3, y - h - 4, (topW + 3) * 2, 5);
+        // 望遠鏡 / 燈塔光源
+        if (t.setupT === 0) {
+            ctx.fillStyle = '#ffdd88';
+            ctx.fillRect(x - 4, y - h - 14, 8, 10);
+            // 雷達掃描扇形
+            const ang = (Date.now() * 0.002) % (Math.PI * 2);
+            ctx.globalAlpha = 0.32;
+            ctx.fillStyle = '#ffeeaa';
+            ctx.beginPath();
+            ctx.moveTo(x, y - h - 9);
+            ctx.arc(x, y - h - 9, 60, ang - 0.4, ang + 0.4);
+            ctx.closePath();
+            ctx.fill();
+        }
+        // 生命條
+        if (t.setupT === 0) {
+            const lifePct = Math.max(0, t.life / (t.lifeMax || 12000));
+            ctx.globalAlpha = 0.95;
+            ctx.fillStyle = 'rgba(0,0,0,0.7)';
+            ctx.fillRect(x - 24, y - h - 22, 48, 3);
+            ctx.fillStyle = lifePct > 0.4 ? '#ffdd88' : (lifePct > 0.2 ? '#ffaa44' : '#ff6644');
+            ctx.fillRect(x - 24, y - h - 22, 48 * lifePct, 3);
+        }
+        // 架設進度條
+        if (t.setupT > 0) {
+            ctx.globalAlpha = 1.0;
+            ctx.fillStyle = 'rgba(0,0,0,0.7)';
+            ctx.fillRect(x - 24, y - h - 22, 48, 4);
+            ctx.fillStyle = '#ffcc44';
+            ctx.fillRect(x - 24, y - h - 22, 48 * setupPct, 4);
+        }
+        ctx.restore();
+    });
+}
+
+// ── JULIET E：大砲台（對空 / 直升機 / BOSS 高傷害） ──
+function updateHeavyCannons(dt, characters) {
+    for (let i = heavyCannons.length - 1; i >= 0; i--) {
+        const c = heavyCannons[i];
+        if (c.setupT > 0) {
+            c.setupT = Math.max(0, c.setupT - dt);
+            if (c.setupT === 0) {
+                spawnParticles(c.x, c.y - 30, 22, { color:'#ffaa44', speed:5, decay:0.05, size:3 });
+                triggerShake(4, 200);
+                if (c.owner && !c.owner.dead) {
+                    floatingTexts.push({ x: c.x, y: c.y - 90, text: '🎯 大砲台就位', life: 1.4, color: '#ff8844', big: true });
+                }
+            }
+            continue;
+        }
+        c.life -= dt;
+        if (c.life <= 0) {
+            spawnParticles(c.x, c.y - 20, 18, { color:'#aa6644', speed:4, decay:0.05, size:3 });
+            heavyCannons.splice(i, 1);
+            continue;
+        }
+        c.fireCD = Math.max(0, c.fireCD - dt);
+        if (c.fireCD > 0) continue;
+
+        // 鎖定優先級：直升機 → BOSS → 精銳 → 一般敵人
+        let targetX = null, targetY = null;
+        if (typeof helicopters !== 'undefined' && helicopters.length) {
+            for (const h of helicopters) {
+                if (h.dead || h.exploding) continue;
+                targetX = h.x; targetY = h.y;
+                // 直升機：直接造成大量傷害
+                h.hp = Math.max(0, h.hp - 3);
+                if (h.hp <= 0) {
+                    h.destroy();
+                    if (typeof helicopterKills !== 'undefined') helicopterKills++;
+                    floatingTexts.push({ x: h.x, y: h.y - 30, text: '💥 砲台擊落直升機！', life: 1.8, color: '#ffdd44', big: true });
+                    if (game) game.merit += 12;
+                }
+                break;
+            }
+        }
+        if (targetX === null) {
+            const team = c.owner ? c.owner.team : 'ct';
+            let best = null, bestPri = -1, bestD = Infinity;
+            for (const ch of characters) {
+                if (ch.dead || ch.team === team) continue;
+                const dx = ch.x - c.x, dy = ch.y - c.y;
+                const d = Math.sqrt(dx * dx + dy * dy);
+                if (d > 1400) continue;
+                const pri = ch.isBoss ? 3 : (ch.isElite ? 2 : 1);
+                if (pri > bestPri || (pri === bestPri && d < bestD)) {
+                    bestPri = pri; bestD = d; best = ch;
+                }
+            }
+            if (best) { targetX = best.x; targetY = best.y - best.getH() * 0.4; }
+        }
+
+        if (targetX !== null) {
+            const ang = Math.atan2(targetY - (c.y - 28), targetX - c.x);
+            c.lastAng = ang;
+            const muzzleX = c.x + Math.cos(ang) * 38;
+            const muzzleY = (c.y - 28) + Math.sin(ang) * 38;
+            // 拋射砲彈作為 airBomb（沿用既有爆炸機制）
+            if (typeof airBombs !== 'undefined') {
+                airBombs.push({
+                    x: targetX, y: targetY - 240, vy: 0,
+                    owner: c.owner, damage: c.damage || 240, radius: c.blastR || 110, active: true,
+                });
+            }
+            // 砲口火光
+            spawnParticles(muzzleX, muzzleY, 14, { color:'#ffcc66', speed:8, decay:0.05, size:3.5 });
+            spawnParticles(muzzleX, muzzleY, 6,  { color:'#ffeecc', speed:5, decay:0.10, size:2.5 });
+            triggerShake(5, 200);
+            if (typeof SFX !== 'undefined' && SFX.shoot_sniper) SFX.shoot_sniper();
+            c.fireCD = c.fireRate || 1500;
+        } else {
+            c.fireCD = 250;
+        }
+    }
+}
+function drawHeavyCannons(cam) {
+    const _vMaxX = GW / ZOOM, _vMaxY = GH / ZOOM;
+    heavyCannons.forEach(c => {
+        const x = c.x - cam.x, y = c.y - cam.y;
+        if (x + 50 < 0 || x - 50 > _vMaxX || y + 20 < 0 || y - 80 > _vMaxY) return;
+        const setupMax = c.setupMax || 1100;
+        const setupPct = c.setupT > 0 ? (1 - c.setupT / setupMax) : 1;
+        ctx.save();
+        ctx.globalAlpha = 0.4 + 0.6 * setupPct;
+        // 大型底座
+        ctx.fillStyle = '#3a3a3a';
+        ctx.fillRect(x - 26, y - 6, 52, 8);
+        ctx.fillStyle = '#5a5a5a';
+        ctx.fillRect(x - 26, y - 8, 52, 2);
+        // 履帶輪
+        ctx.fillStyle = '#222';
+        for (let wi = -2; wi <= 2; wi++) {
+            ctx.beginPath(); ctx.arc(x + wi * 11, y, 4, 0, Math.PI * 2); ctx.fill();
+        }
+        // 砲身基座
+        ctx.fillStyle = '#4a5a3a';
+        ctx.fillRect(x - 16, y - 28, 32, 22);
+        ctx.fillStyle = '#6a7a4a';
+        ctx.fillRect(x - 16, y - 28, 32, 3);
+        ctx.restore();
+        // 旋轉砲管（獨立 save/restore 隔離 rotate）
+        ctx.save();
+        const _ang = c.lastAng || -Math.PI / 4;
+        ctx.globalAlpha = 0.4 + 0.6 * setupPct;
+        ctx.translate(x, y - 28);
+        ctx.rotate(_ang);
+        ctx.fillStyle = '#222';
+        ctx.fillRect(0, -5, 42, 10);
+        ctx.fillStyle = '#444';
+        ctx.fillRect(36, -7, 8, 14);
+        ctx.fillStyle = '#666';
+        ctx.fillRect(38, -6, 4, 12);
+        ctx.restore();
+        ctx.save();
+        // 進度條 / 生命條
+        if (c.setupT > 0) {
+            ctx.fillStyle = 'rgba(0,0,0,0.7)';
+            ctx.fillRect(x - 28, y - 50, 56, 4);
+            ctx.fillStyle = '#ffcc44';
+            ctx.fillRect(x - 28, y - 50, 56 * setupPct, 4);
+        } else {
+            const lifePct = Math.max(0, c.life / (c.lifeMax || 15000));
+            ctx.fillStyle = 'rgba(0,0,0,0.7)';
+            ctx.fillRect(x - 28, y - 50, 56, 3);
+            ctx.fillStyle = lifePct > 0.4 ? '#ff8844' : (lifePct > 0.2 ? '#ffaa44' : '#ff4422');
+            ctx.fillRect(x - 28, y - 50, 56 * lifePct, 3);
+        }
+        ctx.restore();
+    });
+}
+
 let   globalTimeScale = 1.0; // DELTA W 技能：壓縮時間倍率
 function updateFloatingTexts() {
     for (let i = floatingTexts.length - 1; i >= 0; i--) {
@@ -3210,6 +3543,10 @@ class Character {
             if (typeof def.damage === 'number') {
                 def = Object.assign({}, def, { damage: Math.round(def.damage * 1.2) });
             }
+        }
+        // JULIET 瞭望台 buff：傷害倍率（玩家 + 隊友皆適用）
+        if (this._juliBuffEnd && this._juliBuffEnd > Date.now() && this._juliDmgMult && typeof def.damage === 'number') {
+            def = Object.assign({}, def, { damage: Math.round(def.damage * this._juliDmgMult) });
         }
 
         // ── CHARLIE 追蹤彈：自動校準瞄準方向 + homing 旗標 ──
@@ -5616,42 +5953,47 @@ class Player extends Character {
 
         else if (cid === 'juliet') {
             if (key === 'q') {
-                // 地雷部署：前方 130px 放置感應地雷
+                // 防禦工事：前方架設沙包牆（架設 0.6s，吸收 5 發或維持 12s）
                 const dir = this.facing || 1;
-                landmines.push({
-                    x: this.x + dir * 130, y: GROUND_Y - 8,
-                    owner: this, life: 25000,
-                    armed: false, armTime: 600,
-                    triggerR: 80, blastR: 130, blastDmg: 200,
+                const setupMax = 600;
+                barricades.push({
+                    x: this.x + dir * 70, y: GROUND_Y - 4,
+                    w: 30, h: 90,
+                    owner: this, life: 12000, lifeMax: 12000,
+                    setupT: setupMax, setupMax,
+                    hp: 5, maxHp: 5,
                 });
-                spawnParticles(this.x + dir * 130, GROUND_Y - 8, 8, { color:'#ffaa44', speed:2, decay:0.08, size:2 });
-                floatingTexts.push({ x: this.x, y: this.y - 70, text: '⛏ 地雷部署', life: 1.2, color: '#ffaa44' });
+                spawnParticles(this.x + dir * 70, GROUND_Y - 40, 10, { color:'#ccaa66', speed:3, decay:0.08, size:2.5 });
+                floatingTexts.push({ x: this.x, y: this.y - 70, text: '🧱 架設防禦工事', life: 1.2, color: '#a8854a' });
             }
             if (key === 'w') {
-                // 哨兵砲塔：當下位置部署
-                sentryTurrets.push({
-                    x: this.x, y: GROUND_Y - 5,
-                    owner: this, life: duration || 8000,
-                    fireCD: 300, range: 350, lastAng: 0,
+                // 瞭望台：當下位置架設（0.8s setup → 12s 持續，250px buff aura）
+                const setupMax = 800;
+                juliWatchtowers.push({
+                    x: this.x, y: GROUND_Y - 4,
+                    owner: this, life: 12000, lifeMax: 12000,
+                    setupT: setupMax, setupMax,
+                    radius: 250,
+                    visionMult: 2.0, dmgMult: 1.30, rangeMult: 1.25,
                 });
-                spawnParticles(this.x, this.y - 30, 14, { color:'#ffcc44', speed:4, decay:0.05, size:3 });
-                floatingTexts.push({ x: this.x, y: this.y - 80, text: '⚙ 砲塔啟動', life: 1.6, color: '#ffcc44', big: true });
-                triggerShake(3, 150);
+                spawnParticles(this.x, this.y - 30, 12, { color:'#ffdd88', speed:3, decay:0.06, size:3 });
+                floatingTexts.push({ x: this.x, y: this.y - 80, text: '⛺ 架設瞭望台', life: 1.4, color: '#ffdd88', big: true });
+                triggerShake(2, 120);
             }
             if (key === 'e') {
-                // 砲擊呼叫：前方 5 枚火炮
-                if (typeof airBombs === 'undefined') window.airBombs = [];
-                const dir = this.facing || 1;
-                for (let bi = 0; bi < 5; bi++) {
-                    airBombs.push({
-                        x: this.x + dir * (140 + bi * 100),
-                        y: this.y - 360 - bi * 30, vy: 0,
-                        owner: this, damage: 120, radius: 90, active: true,
-                    });
-                }
-                floatingTexts.push({ x: this.x, y: this.y - 100, text: '☢ 砲擊呼叫！', life: 2.0, color: '#ff6622', big: true });
-                triggerShake(5, 250);
-                if (typeof SFX !== 'undefined' && SFX.explosion) SFX.explosion();
+                // 大砲台：當下位置架設（1.1s setup → 15s 持續）對空 / 直升機 / BOSS 巨額傷害
+                const setupMax = 1100;
+                heavyCannons.push({
+                    x: this.x, y: GROUND_Y - 2,
+                    owner: this, life: 15000, lifeMax: 15000,
+                    setupT: setupMax, setupMax,
+                    fireCD: setupMax + 200, fireRate: 1500,
+                    lastAng: -Math.PI / 4,
+                    damage: 240, blastR: 110,
+                });
+                spawnParticles(this.x, this.y - 30, 16, { color:'#ff8844', speed:4, decay:0.06, size:3 });
+                floatingTexts.push({ x: this.x, y: this.y - 100, text: '🎯 架設大砲台', life: 1.8, color: '#ff8844', big: true });
+                triggerShake(4, 250);
             }
         }
     }
@@ -5713,6 +6055,10 @@ class Bot extends Character {
         const distSq = dx * dx + dy * dy;
 
         let effectiveRange = this.visionRange || 700;
+        // JULIET 瞭望台 buff：視野倍率
+        if (this._juliBuffEnd && this._juliBuffEnd > Date.now() && this._juliVisionMult) {
+            effectiveRange *= this._juliVisionMult;
+        }
         // 預先以 squared distance 過濾（避免 Math.sqrt + 後續草叢迴圈）
         if (distSq > effectiveRange * effectiveRange) return false;
 
@@ -9333,6 +9679,13 @@ class Game {
         helicopterKills = 0;
         helicopters.length = 0;
         helicopterBulletsList.length = 0;
+        // 工程兵 / 醫療兵實體清空（避免上局殘留）
+        landmines.length = 0;
+        sentryTurrets.length = 0;
+        barricades.length = 0;
+        juliWatchtowers.length = 0;
+        heavyCannons.length = 0;
+        healZones.length = 0;
         supplyDrops.length = 0;
         meritPickups.length = 0;
         meritPickupSpawnTimer = 30000; // 30秒後第一個
@@ -10485,24 +10838,42 @@ class Game {
                             ally._allyAbilityCD = 2500;
                         }
                     } else if (cid === 'juliet' && nearbyCount >= 2) {
-                        // JULIET：地雷或砲塔（隨機選一）
-                        if (Math.random() < 0.5) {
-                            const dir = ally.facing || 1;
-                            landmines.push({
-                                x: ally.x + dir * 130, y: GROUND_Y - 8,
-                                owner: ally, life: 25000,
-                                armed: false, armTime: 600,
-                                triggerR: 80, blastR: 130, blastDmg: 200,
+                        // JULIET 工程兵：依場況選 防禦工事 / 瞭望台 / 大砲台
+                        // 直升機 or BOSS 在場 → 大砲台優先；否則 50% 防禦工事 / 50% 瞭望台
+                        const heliInRange = (typeof helicopters !== 'undefined') &&
+                            helicopters.some(h => !h.dead && !h.exploding && Math.abs(h.x - ally.x) < 1500);
+                        const bossNearby = enemies.some(e => e.isBoss && Math.abs(e.x - ally.x) < 1400);
+                        if ((heliInRange || bossNearby) && Math.random() < 0.7) {
+                            heavyCannons.push({
+                                x: ally.x, y: GROUND_Y - 2,
+                                owner: ally, life: 15000, lifeMax: 15000,
+                                setupT: 1100, setupMax: 1100,
+                                fireCD: 1300, fireRate: 1500,
+                                lastAng: -Math.PI / 4,
+                                damage: 240, blastR: 110,
                             });
-                            floatingTexts.push({ x: ally.x, y: ally.y - 70, text: '⛏ 地雷', life: 1.0, color: '#ffaa44' });
+                            floatingTexts.push({ x: ally.x, y: ally.y - 70, text: '🎯 大砲台', life: 1.0, color: '#ff8844' });
+                            ally._allyAbilityCD = 28000;
+                        } else if (Math.random() < 0.5) {
+                            const dir = ally.facing || 1;
+                            barricades.push({
+                                x: ally.x + dir * 70, y: GROUND_Y - 4,
+                                w: 30, h: 90,
+                                owner: ally, life: 12000, lifeMax: 12000,
+                                setupT: 600, setupMax: 600,
+                                hp: 5, maxHp: 5,
+                            });
+                            floatingTexts.push({ x: ally.x, y: ally.y - 70, text: '🧱 工事', life: 1.0, color: '#a8854a' });
                             ally._allyAbilityCD = 16000;
                         } else {
-                            sentryTurrets.push({
-                                x: ally.x, y: GROUND_Y - 5,
-                                owner: ally, life: 8000,
-                                fireCD: 300, range: 350, lastAng: 0,
+                            juliWatchtowers.push({
+                                x: ally.x, y: GROUND_Y - 4,
+                                owner: ally, life: 12000, lifeMax: 12000,
+                                setupT: 800, setupMax: 800,
+                                radius: 250,
+                                visionMult: 2.0, dmgMult: 1.30, rangeMult: 1.25,
                             });
-                            floatingTexts.push({ x: ally.x, y: ally.y - 70, text: '⚙ 砲塔', life: 1.0, color: '#ffcc44' });
+                            floatingTexts.push({ x: ally.x, y: ally.y - 70, text: '⛺ 瞭望台', life: 1.0, color: '#ffdd88' });
                             ally._allyAbilityCD = 22000;
                         }
                     } else {
@@ -10605,6 +10976,9 @@ class Game {
         // 工程兵 / 醫療兵實體
         updateLandmines(dt, this.allCharacters);
         updateSentryTurrets(dt, this.allCharacters);
+        updateBarricades(dt);
+        updateJuliWatchtowers(dt, this.allCharacters);
+        updateHeavyCannons(dt, this.allCharacters);
         updateHealZones(dt, this.allyBots, this.player);
         // 彈簧壓縮動畫衰減
         springs.forEach(sp => { if (sp.animT > 0) sp.animT = Math.max(0, sp.animT - dt / 180); });
@@ -11028,6 +11402,9 @@ class Game {
         drawHealZones(cam);
         drawLandmines(cam);
         drawSentryTurrets(cam);
+        drawBarricades(cam);
+        drawJuliWatchtowers(cam);
+        drawHeavyCannons(cam);
 
         // 繪製角色 (後方先畫)
         if (this.allyBots) this.allyBots.forEach(b => b.drawStickFigure(cam));

@@ -1940,9 +1940,10 @@ function updateBullets(characters) {
             // 架槍模式：子彈不傷害玩家
             if (ch instanceof Player && ch.gunnerMode) continue;
 
-            // ── BOSS 瞬移閃彈（蓄力中不閃避，正常攻擊/追擊時 40% 機率）──
+            // ── BOSS 瞬移閃彈（蓄力中不閃避，正常攻擊/追擊時依各原型 dodgeChance）──
+            // 使用 ?? 避免 Juggernaut 的 0 fallback 到預設 0.40
             if (ch.isBoss && !ch.invincible && ch.bossState !== 'charge' &&
-                Math.random() < (ch.dodgeChance || 0.40)) {
+                Math.random() < ((ch.dodgeChance ?? 0.40))) {
                 const dodgeDir = Math.random() > 0.5 ? 1 : -1;
                 const oldX = ch.x;
                 ch.x += dodgeDir * (85 + Math.random() * 115);
@@ -2011,6 +2012,17 @@ function updateBullets(characters) {
             if (ch.armor > 0 && b.type !== 'sniper') {
                 dmg *= 0.5;
                 ch.armor = Math.max(0, ch.armor - dmg * 0.3);
+            }
+            // BOSS 重裝坦克：正面減傷（從敵人面朝方向射來則大幅減傷，繞背攻擊不減）
+            if (ch.isBoss && ch.bossKind === 'juggernaut' && ch.bossFrontalReduce) {
+                const fromDir = b.vx > 0 ? -1 : 1; // 子彈來向
+                if (fromDir === ch.facing) {
+                    dmg *= (1 - ch.bossFrontalReduce);
+                    if (Math.random() < 0.5) {
+                        floatingTexts.push({ x: ch.x, y: ch.y - 80, text: '🛡 護甲！', life: 0.6, color: '#ffaa44' });
+                        spawnParticles(hitPX, hitPY, 4, { color:'#ffcc66', speed:6, decay:0.10, size:2 });
+                    }
+                }
             }
             // CHARLIE 幽靈隱形：受傷減半
             if (ch instanceof Player && ch.ghostCloak) dmg *= 0.5;
@@ -2370,6 +2382,40 @@ const juliWatchtowers = []; // { x, y, owner, life, setupT, radius, dmgMult, ran
 const heavyCannons    = []; // { x, y, owner, life, setupT, fireCD, lastAng, damage, blastR }
 // INDIA 醫療兵治療場
 const healZones     = []; // { x, y, owner, life, pulseT, radius, healPerPulse }
+// ── BOSS 多原型：4 種敵人 BOSS（每種有獨特 AI / 視覺 / 戰術機制） ──
+// 衝擊波：Juggernaut 落地震波；laser：Sniper Queen 預警雷射
+const bossShockwaves = []; // { x, y, owner, life, maxLife, radius, maxRadius, damage }
+const bossLasers     = []; // { ownerBoss, life, maxLife, x1, y1, x2, y2, fired }
+const BOSS_DEFS = {
+    reaper: {
+        name: '死神', icon: '◆',
+        baseHp: 1500, baseSpeed: 5.2, baseAccuracy: 0.95, baseDodge: 0.40, baseVision: 2200,
+        weapons: ['knife', 'pistol'],
+        warnText: '!! 死神降臨 !!', warnColor: '#ff0044',
+        intro: '他能瞬間移動！',
+    },
+    juggernaut: {
+        name: '重裝坦克', icon: '🛡',
+        baseHp: 2400, baseSpeed: 3.0, baseAccuracy: 0.85, baseDodge: 0.0, baseVision: 1800,
+        weapons: ['shotgun', 'pistol'],
+        warnText: '!! 重裝坦克接近 !!', warnColor: '#ffaa44',
+        intro: '正面護甲！繞背攻擊才有效！',
+    },
+    sniper: {
+        name: '狙擊女王', icon: '🎯',
+        baseHp: 1100, baseSpeed: 4.6, baseAccuracy: 0.99, baseDodge: 0.25, baseVision: 2800,
+        weapons: ['awp', 'pistol'],
+        warnText: '!! 狙擊女王已就位 !!', warnColor: '#cc44ff',
+        intro: '紅色雷射預警！別站定當靶！',
+    },
+    necromancer: {
+        name: '召喚師', icon: '☠',
+        baseHp: 1300, baseSpeed: 4.0, baseAccuracy: 0.90, baseDodge: 0.15, baseVision: 2200,
+        weapons: ['pistol'],
+        warnText: '!! 召喚師現身 !!', warnColor: '#44ff88',
+        intro: '雜兵不斷增援！集火本體！',
+    },
+};
 // ECHO 戰術核彈視覺狀態
 const _nukeLaunch    = { active:false, x:0, y:0, startTime:0, duration:0 };
 const _nukeFlash     = { active:false, startTime:0, duration:0 };
@@ -2879,6 +2925,115 @@ function drawHeavyCannons(cam) {
             ctx.fillStyle = lifePct > 0.4 ? '#ff8844' : (lifePct > 0.2 ? '#ffaa44' : '#ff4422');
             ctx.fillRect(x - 28, y - 50, 56 * lifePct, 3);
         }
+        ctx.restore();
+    });
+}
+
+// ── BOSS 衝擊波（Juggernaut 震地）──
+function updateBossShockwaves(dt, characters) {
+    for (let i = bossShockwaves.length - 1; i >= 0; i--) {
+        const s = bossShockwaves[i];
+        s.life -= dt;
+        if (s.life <= 0) { bossShockwaves.splice(i, 1); continue; }
+        const t = 1 - s.life / s.maxLife; // 0→1
+        s.radius = s.maxRadius * t;
+        // 命中：環狀帶寬 30px
+        if (!s.hitSet) s.hitSet = new Set();
+        for (const ch of characters) {
+            if (ch.dead || s.hitSet.has(ch)) continue;
+            if (s.owner && ch.team === s.owner.team) continue;
+            const dx = ch.x - s.x, dy = ch.y - s.y;
+            const d = Math.sqrt(dx * dx + dy * dy);
+            if (d > s.radius - 28 && d < s.radius + 14) {
+                s.hitSet.add(ch);
+                ch.hp -= s.damage;
+                ch.lastHitTime = Date.now();
+                if (ch.onGround) { ch.vy = -7; ch.onGround = false; }
+                ch.x += Math.sign(dx || 0.1) * 16;
+                spawnParticles(ch.x, ch.y - 30, 8, { color:'#ffaa66', speed:5, decay:0.07, size:2.5 });
+                floatingTexts.push({ x: ch.x, y: ch.y - 50, text: `💥 ${s.damage}`, life: 1.0, color: '#ff8844' });
+                if (ch.hp <= 0 && !ch.dead) ch.die(s.owner);
+            }
+        }
+    }
+}
+function drawBossShockwaves(cam) {
+    const _vMaxX = GW / ZOOM, _vMaxY = GH / ZOOM;
+    bossShockwaves.forEach(s => {
+        const x = s.x - cam.x, y = s.y - cam.y;
+        if (x + s.radius < 0 || x - s.radius > _vMaxX || y + 60 < 0 || y - 60 > _vMaxY) return;
+        const t = 1 - s.life / s.maxLife; // 0→1
+        const alpha = Math.max(0, 1 - t);
+        ctx.save();
+        // 主環
+        ctx.globalAlpha = alpha * 0.9;
+        ctx.strokeStyle = '#ff8844';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.ellipse(x, y - 4, s.radius, s.radius * 0.32, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        // 內環
+        ctx.globalAlpha = alpha * 0.55;
+        ctx.strokeStyle = '#ffdd66';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(x, y - 4, s.radius * 0.85, s.radius * 0.27, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        // 內塗（漸層）
+        ctx.globalAlpha = alpha * 0.18;
+        ctx.fillStyle = '#ffaa44';
+        ctx.beginPath();
+        ctx.ellipse(x, y - 4, s.radius * 0.95, s.radius * 0.30, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    });
+}
+
+// ── BOSS Sniper Queen 雷射預警 ──
+function updateBossLasers(dt) {
+    for (let i = bossLasers.length - 1; i >= 0; i--) {
+        const lz = bossLasers[i];
+        lz.life -= dt;
+        if (lz.life <= 0) {
+            bossLasers.splice(i, 1);
+            continue;
+        }
+    }
+}
+function drawBossLasers(cam) {
+    const _vMaxX = GW / ZOOM, _vMaxY = GH / ZOOM;
+    bossLasers.forEach(lz => {
+        const x1 = lz.x1 - cam.x, y1 = lz.y1 - cam.y;
+        const x2 = lz.x2 - cam.x, y2 = lz.y2 - cam.y;
+        if (Math.max(x1, x2) < 0 || Math.min(x1, x2) > _vMaxX) return;
+        const t = 1 - lz.life / lz.maxLife; // 0→1 充能進度
+        const flicker = 0.85 + Math.sin(Date.now() * 0.04) * 0.15;
+        ctx.save();
+        ctx.lineCap = 'round';
+        // 細紅線
+        ctx.globalAlpha = (0.55 + t * 0.45) * flicker;
+        ctx.strokeStyle = '#ff2244';
+        ctx.lineWidth = 1.5 + t * 1.5;
+        ctx.shadowColor = '#ff4466';
+        ctx.shadowBlur = 8 + t * 12;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        // 終點目標標記（圓點 + 十字）
+        ctx.globalAlpha = 0.8 * flicker;
+        ctx.fillStyle = '#ff4466';
+        ctx.beginPath();
+        ctx.arc(x2, y2, 4 + t * 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffaaaa';
+        ctx.lineWidth = 1;
+        const cs = 6 + t * 4;
+        ctx.beginPath();
+        ctx.moveTo(x2 - cs, y2); ctx.lineTo(x2 + cs, y2);
+        ctx.moveTo(x2, y2 - cs); ctx.lineTo(x2, y2 + cs);
+        ctx.stroke();
         ctx.restore();
     });
 }
@@ -4199,9 +4354,9 @@ class Character {
         // 敵方外光暈（最先畫，被 body 覆蓋顯得是背景氣場）
         if (this.team === 't' && !this.dead) {
             const isElite = this.isElite;
-            const _eAuraA = isElite ? 0.18 : 0.07;
-            const _eAuraR = isElite ? 28 : 22;
-            const _eAuraC = isElite ? '#ff44ff' : '#ff5533';
+            const _eAuraA = this._isNecroMinion ? 0.22 : (isElite ? 0.18 : 0.07);
+            const _eAuraR = this._isNecroMinion ? 24 : (isElite ? 28 : 22);
+            const _eAuraC = this._auraTint || (isElite ? '#ff44ff' : '#ff5533');
             ctx.save();
             ctx.globalAlpha = _eAuraA;
             ctx.fillStyle = _eAuraC;
@@ -4743,14 +4898,14 @@ class Character {
         const bossState = this.bossState || 'chase';
         const bc = (typeof game !== 'undefined' && game) ? (game.bossCount || 0) : 0;
 
-        // 顏色隨 bossCount 升級：0=血紅, 1=深紫, 2=暗金, 3+=暗青
-        const colorSets = [
-            { body:'#cc0022', dark:'#880011', accent:'#ff4466', eye:'#ff0000', helm:'#770011' },
-            { body:'#6600aa', dark:'#440077', accent:'#cc44ff', eye:'#ff00ff', helm:'#330055' },
-            { body:'#886600', dark:'#554400', accent:'#ffcc00', eye:'#ffaa00', helm:'#443300' },
-            { body:'#006666', dark:'#004444', accent:'#00ffcc', eye:'#00ffff', helm:'#003333' },
-        ];
-        const C = colorSets[Math.min(bc, colorSets.length - 1)];
+        // 顏色依 bossKind 選擇（4 原型各一配色）；tier 由其他元素呈現
+        const kindColors = {
+            reaper:      { body:'#cc0022', dark:'#880011', accent:'#ff4466', eye:'#ff0000', helm:'#770011' },
+            juggernaut:  { body:'#886633', dark:'#554422', accent:'#ffcc44', eye:'#ffaa00', helm:'#443322' },
+            sniper:      { body:'#5500aa', dark:'#330077', accent:'#cc44ff', eye:'#ff44aa', helm:'#220055' },
+            necromancer: { body:'#226644', dark:'#114433', accent:'#44ff88', eye:'#88ffaa', helm:'#003322' },
+        };
+        const C = kindColors[this.bossKind] || kindColors.reaper;
 
         const headR = 14;
         const headY = sy - h + headR;
@@ -5011,6 +5166,109 @@ class Character {
             ctx.quadraticCurveTo(sx - facing * 10, hipY + 10, sx - facing * 2, neckY + 4);
             ctx.closePath();
             ctx.fill();
+            ctx.restore();
+        }
+
+        // ── BOSS 種類專屬視覺配件（疊加在 base 角色上） ──
+        const kind = this.bossKind || 'reaper';
+        if (kind === 'juggernaut') {
+            // 肩鎧（左右兩塊金色厚甲）
+            ctx.save();
+            ctx.fillStyle = '#aa8844';
+            ctx.strokeStyle = '#ffcc66';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.ellipse(sx - 14, neckY + 8, 9, 6, -0.2, 0, Math.PI * 2);
+            ctx.fill(); ctx.stroke();
+            ctx.beginPath();
+            ctx.ellipse(sx + 14, neckY + 8, 9, 6, 0.2, 0, Math.PI * 2);
+            ctx.fill(); ctx.stroke();
+            // 護甲鉚釘
+            ctx.fillStyle = '#ffeeaa';
+            for (let ri = 0; ri < 3; ri++) {
+                ctx.beginPath();
+                ctx.arc(sx - 14 + (ri - 1) * 3, neckY + 8, 0.8, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(sx + 14 + (ri - 1) * 3, neckY + 8, 0.8, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            // 正面護盾標誌（hint to player）
+            ctx.globalAlpha = 0.55 + Math.sin(t * 4) * 0.15;
+            ctx.fillStyle = '#ffcc44';
+            ctx.font = 'bold 10px Courier New';
+            ctx.textAlign = 'center';
+            ctx.fillText('🛡', sx + facing * 12, hipY - 4);
+            ctx.restore();
+        } else if (kind === 'sniper') {
+            // 頭頂 + 肩部狙擊鏡（小圓筒）
+            ctx.save();
+            const scopeX = sx + facing * 6, scopeY = headY - 6;
+            ctx.fillStyle = '#222';
+            ctx.fillRect(scopeX - 4, scopeY - 2, 14, 4);
+            ctx.fillStyle = '#cc44ff';
+            ctx.beginPath();
+            ctx.arc(scopeX + facing * 8, scopeY, 2, 0, Math.PI * 2);
+            ctx.fill();
+            // 鎖定中眼睛閃光
+            if (bossState === 'aiming') {
+                const blink = 0.6 + Math.sin(t * 18) * 0.4;
+                ctx.globalAlpha = blink;
+                ctx.fillStyle = '#ff2244';
+                ctx.beginPath();
+                ctx.arc(scopeX + facing * 8, scopeY, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        } else if (kind === 'necromancer') {
+            // 頭頂浮動骷髏 + 紫綠光球
+            ctx.save();
+            const orbY = headY - 22 + Math.sin(t * 2.5) * 3;
+            // 骷髏
+            ctx.fillStyle = '#eeffee';
+            ctx.beginPath();
+            ctx.arc(sx, orbY, 5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#001a0a';
+            ctx.beginPath();
+            ctx.arc(sx - 1.5, orbY - 0.5, 1, 0, Math.PI * 2);
+            ctx.arc(sx + 1.5, orbY - 0.5, 1, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillRect(sx - 1, orbY + 2, 2, 1);
+            // 圍繞光球（2 顆綠光繞轉）
+            const orbAng = t * 1.8;
+            for (let oi = 0; oi < 2; oi++) {
+                const oa = orbAng + oi * Math.PI;
+                const ox = sx + Math.cos(oa) * 12;
+                const oy = orbY + Math.sin(oa) * 5;
+                ctx.fillStyle = '#88ffaa';
+                ctx.shadowColor = '#44ff88';
+                ctx.shadowBlur = 8;
+                ctx.beginPath();
+                ctx.arc(ox, oy, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.shadowBlur = 0;
+            // 召喚中：地面光圈
+            if (bossState === 'channeling') {
+                const cp = 0.6 + Math.sin(t * 8) * 0.4;
+                ctx.globalAlpha = cp * 0.55;
+                ctx.fillStyle = '#44ff88';
+                ctx.beginPath();
+                ctx.ellipse(sx, sy - 2, 36, 12, 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+        // tier 視覺加成：BOSS 越強，頭頂越多骷髏星標
+        const tier = this.bossTier || 0;
+        if (tier > 0) {
+            ctx.save();
+            ctx.fillStyle = C.accent;
+            ctx.font = 'bold 10px Courier New';
+            ctx.textAlign = 'center';
+            const stars = '★'.repeat(Math.min(5, tier));
+            ctx.fillText(stars, sx, sy - h - 4);
             ctx.restore();
         }
 
@@ -9686,6 +9944,9 @@ class Game {
         juliWatchtowers.length = 0;
         heavyCannons.length = 0;
         healZones.length = 0;
+        // BOSS 特殊實體清空
+        bossShockwaves.length = 0;
+        bossLasers.length = 0;
         supplyDrops.length = 0;
         meritPickups.length = 0;
         meritPickupSpawnTimer = 30000; // 30秒後第一個
@@ -9954,41 +10215,76 @@ class Game {
         addKillFeed('SYSTEM', '菁英怪現身！', 'ELITE');
     }
 
-    // ── 召喚 BOSS：死神 ──
+    // ── 召喚 BOSS：4 種原型輪流出現（reaper / juggernaut / sniper / necromancer），
+    //    base stats 各自獨特，bossCount 為 escalation tier 提供 HP/速度/閃避加成 ──
     spawnBoss() {
-        const bc = this.bossCount; // escalation tier
-        const bossNames = ['◆ 死神 ◆', '◆◆ 惡魔 ◆◆', '◆◆◆ 終結者 ◆◆◆', '◆◆◆◆ 末日 ◆◆◆◆'];
-        const bossName = bossNames[Math.min(bc, bossNames.length-1)];
+        const bc = this.bossCount;
+        const tier = bc;
+        const kinds = ['reaper', 'juggernaut', 'sniper', 'necromancer'];
+        const kind = kinds[bc % 4];
+        const def = BOSS_DEFS[kind];
+        // tier 標記：base / II / III / IV+
+        const tierTag = tier === 0 ? '' : (tier < 4 ? ['', 'II', 'III', 'IV'][tier] : `IV+${tier - 3}`);
+        const bossName = `${def.icon} ${def.name}${tierTag ? ' ' + tierTag : ''} ${def.icon}`;
         const spawnX = getFarSpawnX(this.camera.x);
         const boss = new Bot(spawnX, GROUND_Y - 10, 't', bossName, 'hard', 'elite');
-        boss.hp = boss._maxHp = 1500 + bc * 600;   // 1500 / 2100 / 2700 ...
-        boss.speed = 5.2 + bc * 0.5;
-        boss.accuracy = Math.min(0.99, 0.95 + bc * 0.01);
-        boss.isBoss   = true;
-        boss.isElite  = true;
-        boss.dodgeChance = Math.min(0.70, 0.40 + bc * 0.08); // 40%→48%→56%...
-        boss.visionRange = 2200;
-        boss.reactTime   = Math.max(30, 60 - bc * 10);
-        boss.weapons = ['knife', 'pistol'];
+        // 共通：tier scaling
+        boss.hp = boss._maxHp = Math.round(def.baseHp * (1 + tier * 0.30));
+        boss.speed = def.baseSpeed + tier * 0.25;
+        boss.accuracy = Math.min(0.99, def.baseAccuracy + tier * 0.012);
+        boss.dodgeChance = Math.min(0.70, def.baseDodge + tier * 0.05);
+        boss.visionRange = def.baseVision + tier * 100;
+        boss.reactTime = Math.max(30, 70 - tier * 8);
+        boss.weapons = def.weapons.slice();
         boss.currentWeaponIdx = 0;
-        boss.invincible      = true;
+        boss.isBoss = true;
+        boss.isElite = true;
+        boss.bossKind = kind;
+        boss.bossTier = tier;
+        boss.invincible = true;
         boss.invincibleTimer = 3500;
-        boss.bossState           = 'chase';
-        boss.bossTeleportCooldown = Math.max(2500, 5000 - bc * 500) + Math.random() * 2000;
-        boss.bossChargeTimer     = 0;
-        boss.bossAttackTimer     = 0;
+        boss.bossState = 'chase';
+        // kind-specific 初始化
+        if (kind === 'reaper') {
+            boss.bossTeleportCooldown = Math.max(2500, 5000 - tier * 400) + Math.random() * 2000;
+            boss.bossChargeTimer = 0;
+            boss.bossAttackTimer = 0;
+        } else if (kind === 'juggernaut') {
+            boss.bossSlamCooldown = 5500 - tier * 400; // 5.5s → 縮短
+            boss.bossSlamWindup = 0;                    // 蓄力 timer
+            boss.bossFrontalReduce = Math.min(0.65, 0.50 + tier * 0.04); // 正面減傷比例
+            boss._suppressBotShoot = false;
+        } else if (kind === 'sniper') {
+            boss.bossLaserAimT = 0;
+            boss.bossLaserCooldown = Math.max(2000, 3500 - tier * 250);
+            boss.bossLaserAimTime = Math.max(800, 1500 - tier * 120);
+            boss.bossPrefDist = 600;
+            // 狙擊女王：身為 sniper 但保留低 HP
+        } else if (kind === 'necromancer') {
+            boss.bossSummonCooldown = Math.max(4500, 7000 - tier * 400);
+            boss.bossMinionsPerCast = 2 + Math.min(3, Math.floor(tier / 2)); // 2,2,3,3,4,4,5
+            boss.bossRegenRate = 2 + tier; // hp/sec 自療
+            boss.bossSummonChannelT = 0;
+        }
         this.bots.push(boss);
         this.allCharacters = [this.player, ...this.allyBots, ...this.bots];
-        triggerShake(18 + bc * 4, 1000);
-        const warnMsgs = ['!! 死神降臨 !!', '!! 惡魔現身 !!', '!! 終結者來了 !!', '!! 末日降臨 !!'];
-        floatingTexts.push({ x: this.player.x, y: this.player.y - 140,
-            text: warnMsgs[Math.min(bc, warnMsgs.length-1)], life: 5.0, color: '#ff0044', big: true });
-        if (bc > 0) {
-            floatingTexts.push({ x: this.player.x, y: this.player.y - 100,
-                text: `第 ${bc+1} 隻BOSS  HP+${bc*600}  速度↑  更難閃避！`, life: 4.0, color: '#ff6688', big: false });
+        triggerShake(18 + tier * 4, 1000);
+        floatingTexts.push({
+            x: this.player.x, y: this.player.y - 140,
+            text: tierTag ? `${def.warnText} (${tierTag})` : def.warnText,
+            life: 5.0, color: def.warnColor, big: true,
+        });
+        if (tier > 0) {
+            floatingTexts.push({
+                x: this.player.x, y: this.player.y - 100,
+                text: `第 ${tier + 1} 隻BOSS：${def.name}  HP×${(1 + tier * 0.3).toFixed(2)}  速度↑  ${def.intro}`,
+                life: 4.0, color: '#ff6688', big: false,
+            });
         } else {
-            floatingTexts.push({ x: this.player.x, y: this.player.y - 100,
-                text: '他能瞬間移動！', life: 4.0, color: '#ff6688', big: false });
+            floatingTexts.push({
+                x: this.player.x, y: this.player.y - 100,
+                text: def.intro, life: 4.0, color: '#ff6688', big: false,
+            });
         }
         addKillFeed('SYSTEM', `BOSS「${bossName}」現身！`, 'BOSS');
     }
@@ -10018,6 +10314,22 @@ class Game {
                         text: `◆ BOSS 已倒下！♥ 上限 +30  ⚡ 上限 +15 ◆`,
                         life: 3.5, color: '#ff88ff', big: true,
                     });
+                    // 召喚師死亡：所有亡靈兵立即潰散
+                    if (victim.bossKind === 'necromancer') {
+                        for (const m of this.bots) {
+                            if (m._summonedBy === victim && !m.dead) {
+                                m.hp = 0;
+                                m.die(killer);
+                                spawnParticles(m.x, m.y - 30, 8, { color:'#44ff88', speed:5, decay:0.06, size:2.5 });
+                            }
+                        }
+                        floatingTexts.push({ x: victim.x, y: victim.y - 130,
+                            text: '☠ 召喚束縛已解 — 亡靈消散', life: 2.5, color: '#88ffaa', big: true });
+                    }
+                    // 清空 BOSS 雷射 / 衝擊波 殘留
+                    for (let li = bossLasers.length - 1; li >= 0; li--) {
+                        if (bossLasers[li].ownerBoss === victim) bossLasers.splice(li, 1);
+                    }
                     // 重置 boss 狀態供下次刷新，並記錄場景轉換起點
                     this.bossCount = (this.bossCount || 0) + 1;
                     this.bossSpawned = false;
@@ -10980,6 +11292,9 @@ class Game {
         updateJuliWatchtowers(dt, this.allCharacters);
         updateHeavyCannons(dt, this.allCharacters);
         updateHealZones(dt, this.allyBots, this.player);
+        // BOSS 衝擊波 / 雷射
+        updateBossShockwaves(dt, this.allCharacters);
+        updateBossLasers(dt);
         // 彈簧壓縮動畫衰減
         springs.forEach(sp => { if (sp.animT > 0) sp.animT = Math.max(0, sp.animT - dt / 180); });
         updateParticles();
@@ -11253,70 +11568,223 @@ class Game {
             }
         }
 
-        // ── BOSS 瞬移狀態機 ──
+        // ── BOSS 狀態機（依 bossKind 分派）──
         for (const bot of this.bots) {
             if (!bot.isBoss || bot.dead) continue;
             const pl = this.player;
             if (pl.dead) continue;
+            const kind = bot.bossKind || 'reaper';
 
-            if (bot.bossState === 'charge') {
-                // 蓄力：靜止，倒數後瞬移
-                bot.vx = 0;
-                bot.bossChargeTimer -= dt;
-                if (bot.bossChargeTimer <= 0) {
-                    // 瞬移到玩家背後
-                    const dir = (pl.x > bot.x) ? 1 : -1;
-                    const oldX = bot.x, oldY = bot.y;
-                    bot.x = pl.x - dir * 72;
-                    bot.y = pl.y;
-                    // 消失 + 出現粒子
-                    spawnParticles(oldX, oldY - 40, 20,
-                        { color:'#550022', speed:10, decay:0.07, size:4, gravity:-0.06, upBias:1.2 });
-                    spawnParticles(bot.x, bot.y - 40, 24,
-                        { color:'#ff0055', speed:11, decay:0.06, size:5, gravity:-0.05, upBias:1.5 });
-                    floatingTexts.push({ x: bot.x, y: bot.y - 90,
-                        text: '⚡ 瞬移！', life: 1.2, color: '#ff0055', big: true });
-                    triggerShake(8, 300);
-                    bot.bossState = 'attack';
-                    bot.bossAttackTimer = 1400;
-                }
-            } else if (bot.bossState === 'attack') {
-                bot.bossAttackTimer -= dt;
-                if (bot.bossAttackTimer <= 0) {
-                    bot.bossState = 'chase';
-                    bot.bossTeleportCooldown = 3500 + Math.random() * 2500;
-                }
-            } else { // 'chase'
-                bot.bossTeleportCooldown -= dt;
-                // 反逃脫：玩家逃離超過 800px 時強制縮短冷卻 + 瞬移攔截
-                const escapeDist = pl.x - bot.x;
-                if (Math.abs(escapeDist) > 800) {
-                    // 急速縮短冷卻
-                    bot.bossTeleportCooldown = Math.min(bot.bossTeleportCooldown, 500);
-                    // 超過 1200px 直接強制瞬移（不蓄力）攔截玩家前方
-                    if (Math.abs(escapeDist) > 1200) {
-                        const dir = Math.sign(escapeDist);
+            // 通用：HP regen（目前只 necromancer 有）
+            if (bot.bossRegenRate && bot.hp < bot._maxHp) {
+                bot.hp = Math.min(bot._maxHp, bot.hp + bot.bossRegenRate * (dt / 1000));
+            }
+
+            if (kind === 'reaper') {
+                // 【死神】瞬移背刺（保留原邏輯）
+                if (bot.bossState === 'charge') {
+                    bot.vx = 0;
+                    bot.bossChargeTimer -= dt;
+                    if (bot.bossChargeTimer <= 0) {
+                        const dir = (pl.x > bot.x) ? 1 : -1;
                         const oldX = bot.x, oldY = bot.y;
-                        bot.x = pl.x + dir * 250; // 出現在玩家前方 250px
+                        bot.x = pl.x - dir * 72;
                         bot.y = pl.y;
-                        spawnParticles(oldX, oldY - 40, 18,
+                        spawnParticles(oldX, oldY - 40, 20,
                             { color:'#550022', speed:10, decay:0.07, size:4, gravity:-0.06, upBias:1.2 });
-                        spawnParticles(bot.x, bot.y - 40, 26,
-                            { color:'#ff0044', speed:12, decay:0.05, size:5, gravity:-0.05, upBias:1.5 });
+                        spawnParticles(bot.x, bot.y - 40, 24,
+                            { color:'#ff0055', speed:11, decay:0.06, size:5, gravity:-0.05, upBias:1.5 });
                         floatingTexts.push({ x: bot.x, y: bot.y - 90,
-                            text: '⚡ 阻攔！無路可逃！', life: 2.0, color: '#ff0044', big: true });
-                        triggerShake(10, 400);
+                            text: '⚡ 瞬移！', life: 1.2, color: '#ff0055', big: true });
+                        triggerShake(8, 300);
                         bot.bossState = 'attack';
                         bot.bossAttackTimer = 1400;
-                        bot.bossTeleportCooldown = 2000;
-                        continue;
+                    }
+                } else if (bot.bossState === 'attack') {
+                    bot.bossAttackTimer -= dt;
+                    if (bot.bossAttackTimer <= 0) {
+                        bot.bossState = 'chase';
+                        bot.bossTeleportCooldown = 3500 + Math.random() * 2500;
+                    }
+                } else {
+                    bot.bossTeleportCooldown -= dt;
+                    const escapeDist = pl.x - bot.x;
+                    if (Math.abs(escapeDist) > 800) {
+                        bot.bossTeleportCooldown = Math.min(bot.bossTeleportCooldown, 500);
+                        if (Math.abs(escapeDist) > 1200) {
+                            const dir = Math.sign(escapeDist);
+                            const oldX = bot.x, oldY = bot.y;
+                            bot.x = pl.x + dir * 250;
+                            bot.y = pl.y;
+                            spawnParticles(oldX, oldY - 40, 18,
+                                { color:'#550022', speed:10, decay:0.07, size:4, gravity:-0.06, upBias:1.2 });
+                            spawnParticles(bot.x, bot.y - 40, 26,
+                                { color:'#ff0044', speed:12, decay:0.05, size:5, gravity:-0.05, upBias:1.5 });
+                            floatingTexts.push({ x: bot.x, y: bot.y - 90,
+                                text: '⚡ 阻攔！無路可逃！', life: 2.0, color: '#ff0044', big: true });
+                            triggerShake(10, 400);
+                            bot.bossState = 'attack';
+                            bot.bossAttackTimer = 1400;
+                            bot.bossTeleportCooldown = 2000;
+                            continue;
+                        }
+                    }
+                    if (bot.bossTeleportCooldown <= 0) {
+                        bot.bossState = 'charge';
+                        bot.bossChargeTimer = 1500;
+                        floatingTexts.push({ x: bot.x, y: bot.y - 75,
+                            text: '蓄力中...', life: 1.8, color: '#ff4477' });
                     }
                 }
-                if (bot.bossTeleportCooldown <= 0) {
-                    bot.bossState = 'charge';
-                    bot.bossChargeTimer = 1500; // 1.5秒蓄力
-                    floatingTexts.push({ x: bot.x, y: bot.y - 75,
-                        text: '蓄力中...', life: 1.8, color: '#ff4477' });
+            } else if (kind === 'juggernaut') {
+                // 【重裝坦克】慢進場 + 週期性震波；正面減傷
+                if (bot.bossState === 'slamWindup') {
+                    bot.vx = 0;
+                    bot.bossSlamWindup -= dt;
+                    if (bot.bossSlamWindup <= 0) {
+                        // 落地震波
+                        bossShockwaves.push({
+                            x: bot.x, y: GROUND_Y - 4, owner: bot,
+                            life: 700, maxLife: 700,
+                            radius: 0, maxRadius: 360 + bot.bossTier * 40,
+                            damage: Math.round(60 + bot.bossTier * 18),
+                        });
+                        spawnParticles(bot.x, GROUND_Y - 8, 30, { color:'#ffaa44', speed:8, decay:0.05, size:4, gravity:0.1 });
+                        spawnParticles(bot.x, GROUND_Y - 8, 18, { color:'#ffdd66', speed:5, decay:0.08, size:3 });
+                        triggerShake(14, 500);
+                        if (typeof SFX !== 'undefined' && SFX.explosion) SFX.explosion();
+                        floatingTexts.push({ x: bot.x, y: bot.y - 90,
+                            text: '🌊 震地衝擊！', life: 1.2, color: '#ff8844', big: true });
+                        bot.bossState = 'chase';
+                        bot.bossSlamCooldown = Math.max(3500, 5500 - bot.bossTier * 400);
+                    }
+                } else {
+                    bot.bossSlamCooldown -= dt;
+                    if (bot.bossSlamCooldown <= 0
+                        && Math.abs(bot.x - pl.x) < 320
+                        && bot.onGround) {
+                        bot.bossState = 'slamWindup';
+                        bot.bossSlamWindup = 800;
+                        floatingTexts.push({ x: bot.x, y: bot.y - 75,
+                            text: '舉起戰錘！', life: 1.0, color: '#ffaa44' });
+                        spawnParticles(bot.x, bot.y - 30, 12, { color:'#ffcc66', speed:3, decay:0.06, size:2.5, gravity:-0.04, upBias:0.6 });
+                    }
+                }
+            } else if (kind === 'sniper') {
+                // 【狙擊女王】保持距離 + 紅雷射預警 + AWP 重擊
+                const distX = Math.abs(bot.x - pl.x);
+                const pref = bot.bossPrefDist || 600;
+                // 拉開距離（覆蓋 vx 但不取代 Bot.update 的射擊）
+                if (distX < pref - 60 && bot.onGround) {
+                    bot.vx = (bot.x > pl.x ? 1 : -1) * bot.speed * 0.8;
+                }
+                if (bot.bossState === 'aiming') {
+                    bot.bossLaserAimT -= dt;
+                    bot.vx *= 0.4;
+                    // 找最近的 owner laser，更新終點為當下玩家位置（鎖定 lock-in：前 70% 跟著玩家走，最後 30% 鎖定）
+                    const lz = bossLasers.find(l => l.ownerBoss === bot);
+                    if (lz) {
+                        const lockPct = bot.bossLaserAimT / Math.max(1, bot.bossLaserAimTime);
+                        if (lockPct > 0.30) {
+                            lz.x1 = bot.x;
+                            lz.y1 = bot.y - 30;
+                            lz.x2 = pl.x;
+                            lz.y2 = pl.y - pl.getH() * 0.4;
+                        }
+                        lz.life = bot.bossLaserAimT;
+                    }
+                    if (bot.bossLaserAimT <= 0) {
+                        // 射！
+                        if (lz) {
+                            // 沿軌跡判定命中：玩家當下位置在雷射 ±28px 內
+                            const dx = lz.x2 - lz.x1, dy = lz.y2 - lz.y1;
+                            const len = Math.sqrt(dx * dx + dy * dy) || 1;
+                            const nx = dx / len, ny = dy / len;
+                            const targetCx = pl.x, targetCy = pl.y - pl.getH() * 0.4;
+                            const t = ((targetCx - lz.x1) * nx + (targetCy - lz.y1) * ny);
+                            const cx = lz.x1 + nx * t, cy = lz.y1 + ny * t;
+                            const dist = Math.hypot(targetCx - cx, targetCy - cy);
+                            if (t > 0 && t < len + 200 && dist < 32) {
+                                const dmg = Math.round((140 + bot.bossTier * 30));
+                                pl.hp -= dmg;
+                                pl.lastHitTime = Date.now();
+                                pl.damageTaken = (pl.damageTaken || 0) + dmg;
+                                triggerShake(10, 350);
+                                spawnParticles(targetCx, targetCy, 20, { color:'#ff2244', speed:8, decay:0.05, size:4 });
+                                floatingTexts.push({ x: pl.x, y: pl.y - 90,
+                                    text: `🎯 狙擊命中 -${dmg}`, life: 1.6, color: '#ff4466', big: true });
+                                if (typeof SFX !== 'undefined' && SFX.shoot_sniper) SFX.shoot_sniper();
+                                if (pl.hp <= 0 && !pl.dead) pl.die(bot);
+                            } else {
+                                // 玩家成功閃避
+                                spawnParticles(lz.x2, lz.y2, 10, { color:'#888', speed:4, decay:0.08, size:3 });
+                                floatingTexts.push({ x: pl.x, y: pl.y - 90,
+                                    text: '閃過！', life: 1.0, color: '#88ccff' });
+                            }
+                            const idx = bossLasers.indexOf(lz);
+                            if (idx >= 0) bossLasers.splice(idx, 1);
+                        }
+                        bot.bossState = 'chase';
+                        bot.bossLaserCooldown = Math.max(2000, 3500 - bot.bossTier * 250);
+                    }
+                } else {
+                    bot.bossLaserCooldown -= dt;
+                    if (bot.bossLaserCooldown <= 0 && distX < 1200 && distX > 100) {
+                        bot.bossState = 'aiming';
+                        bot.bossLaserAimT = bot.bossLaserAimTime;
+                        bossLasers.push({
+                            ownerBoss: bot,
+                            life: bot.bossLaserAimTime, maxLife: bot.bossLaserAimTime,
+                            x1: bot.x, y1: bot.y - 30,
+                            x2: pl.x, y2: pl.y - pl.getH() * 0.4,
+                            fired: false,
+                        });
+                        floatingTexts.push({ x: bot.x, y: bot.y - 80,
+                            text: '🔴 鎖定中...', life: 1.0, color: '#ff4466' });
+                    }
+                }
+            } else if (kind === 'necromancer') {
+                // 【召喚師】每 N 秒召喚雜兵
+                if (bot.bossState === 'channeling') {
+                    bot.vx *= 0.4;
+                    bot.bossSummonChannelT -= dt;
+                    if (bot.bossSummonChannelT <= 0) {
+                        // 召喚 minionsPerCast 隻
+                        const count = bot.bossMinionsPerCast || 3;
+                        for (let mi = 0; mi < count; mi++) {
+                            const offX = (mi - (count - 1) / 2) * 50 + (Math.random() - 0.5) * 20;
+                            const minion = new Bot(bot.x + offX, bot.y - 8, 't', '亡靈兵', 'medium', 'normal');
+                            minion._maxHp = minion.hp = 50;
+                            minion.speed = 4.0 + Math.random() * 0.6;
+                            minion.weapons = Math.random() < 0.4 ? ['knife', 'pistol'] : ['pistol', 'knife'];
+                            minion.currentWeaponIdx = 0;
+                            minion.accuracy = 0.42;
+                            minion._summonedBy = bot;
+                            minion._isNecroMinion = true;
+                            minion._auraTint = '#44ff88';
+                            this.bots.push(minion);
+                            spawnParticles(minion.x, minion.y - 30, 14, { color:'#44ff88', speed:5, decay:0.06, size:3, gravity:-0.05 });
+                        }
+                        this.allCharacters = [this.player, ...this.allyBots, ...this.bots];
+                        floatingTexts.push({ x: bot.x, y: bot.y - 100,
+                            text: `☠ 召喚 ${count} 名亡靈兵！`, life: 1.6, color: '#44ff88', big: true });
+                        triggerShake(5, 200);
+                        bot.bossState = 'chase';
+                        bot.bossSummonCooldown = Math.max(4500, 7000 - bot.bossTier * 400);
+                    }
+                } else {
+                    bot.bossSummonCooldown -= dt;
+                    // 場上的活著 minion 數量
+                    const aliveMinions = this.bots.filter(m => m._summonedBy === bot && !m.dead).length;
+                    if (bot.bossSummonCooldown <= 0 && aliveMinions < 6) {
+                        bot.bossState = 'channeling';
+                        bot.bossSummonChannelT = 1100;
+                        floatingTexts.push({ x: bot.x, y: bot.y - 80,
+                            text: '☠ 開始召喚...', life: 1.4, color: '#44ff88' });
+                        spawnParticles(bot.x, bot.y - 50, 16, { color:'#88ffaa', speed:3, decay:0.04, size:3, gravity:-0.05 });
+                    } else if (bot.bossSummonCooldown <= 0) {
+                        bot.bossSummonCooldown = 2000; // 場上太多就延後
+                    }
                 }
             }
         }
@@ -11405,11 +11873,15 @@ class Game {
         drawBarricades(cam);
         drawJuliWatchtowers(cam);
         drawHeavyCannons(cam);
+        // BOSS 衝擊波（先畫於地面，之後角色覆蓋）
+        drawBossShockwaves(cam);
 
         // 繪製角色 (後方先畫)
         if (this.allyBots) this.allyBots.forEach(b => b.drawStickFigure(cam));
         this.bots.forEach(b => b.drawStickFigure(cam));
         this.player.drawStickFigure(cam);
+        // BOSS Sniper 雷射（疊在角色上方，當作 telegraph）
+        drawBossLasers(cam);
 
         // 軍團模式：玩家頭上倒三角指示器（與隊友/敵人重疊時辨識）
         if (this.mode === 'squad' && !this.player.dead && !this.player._planeMode) {
